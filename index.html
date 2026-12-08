@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.3.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.4.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -46,6 +46,8 @@ nav button.on{color:var(--pr);border-top:3px solid var(--pr)}
 img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 #toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;opacity:0;transition:.3s;pointer-events:none;z-index:9;max-width:90%}
 #toast.on{opacity:1}
+.cam{max-width:calc(var(--ch,55vh)*1.33)}
+@media(orientation:landscape){:root{--ch:68vh}#tip{display:none}}
 .big{font-size:28px;text-align:center;font-weight:700}
 </style>
 </head>
@@ -80,6 +82,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
   <div class="card">
     <div class="mu" id="prog"></div><div class="bar"><i id="pb" style="width:0"></i></div>
     <div class="cam" id="cam"><video id="vid" playsinline muted autoplay></video><div class="frame"></div></div>
+    <p class="mu" id="tip" style="margin:0 0 4px;color:var(--pr)">💡 للدقة الأفضل أدر الهاتف أفقياً، فيصبح الشريط أكبر وأوضح.</p>
     <p class="mu" style="margin:0 0 4px">ضع شريط (الاسم والقسم والنقطة) داخل الإطار المتقطع. يُرسل ما بداخله فقط.</p>
     <div class="row"><div><label>موضع الإطار</label><input type="range" id="fy" min="0" max="85"></div><div><label>ارتفاعه</label><input type="range" id="fh" min="8" max="45"></div></div>
     <div class="row">
@@ -98,8 +101,8 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <label>مفتاح في كل سطر (يُجرَّب التالي تلقائياً عند نفاد الحصة أو الخطأ)</label>
     <textarea id="keys" placeholder="AIza...&#10;AIza..." spellcheck="false"></textarea>
     <label>النموذج</label>
-    <input id="model" dir="ltr" list="ml"><datalist id="ml"></datalist>
-    <button class="s" onclick="fetchModels()" style="width:100%;margin-top:6px">🔄 جلب النماذج المتاحة لمفتاحي</button>
+    <select id="model" dir="ltr"></select>
+    <button class="s" onclick="fetchModels()" style="width:100%;margin-top:6px">🔄 استدعاء النماذج المتاحة وحفظها</button>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sn" style="width:auto;margin-top:5px"><span>تحسين الدقة: إرسال قائمة أسماء الفوج (الأسماء فقط) مع الصورة ليختار Gemini أقرب اسم. مفيد مع الخط الرديء، لكنه يرسل أسماء التلاميذ إلى Google.</span></label>
     <button onclick="saveSet()" style="margin-top:10px;width:100%">حفظ الإعدادات</button>
     <p class="mu">المفاتيح تُحفظ في متصفحك فقط ولا تُرسل إلا إلى Google. تُرسل صورة الترويسة المقصوصة فقط، دون بقية الورقة. احصل على مفتاح مجاني من Google AI Studio.</p>
@@ -117,7 +120,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.3.0',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.4.0',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:'gemini-2.5-flash',fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const getF=()=>({x:.04,w:.92,y:S.fy??.26,h:S.fh??.18});
 function applyF(){const f=getF(),e=document.querySelector('.frame');e.style.top=f.y*100+'%';e.style.height=f.h*100+'%';$('#fy').value=f.y*100;$('#fh').value=f.h*100}
@@ -125,6 +128,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast('تعذر الحفظ المحلي')}}
 try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
+if(!/^[\w.-]+$/.test(S.model||''))S.model='gemini-2.5-flash';
 
 /* ---------- Sheet helpers ---------- */
 function isKnown(v,k){return String(v).trim().toLowerCase()===k}
@@ -218,6 +222,7 @@ async function gem(b64,names){
   if(!S.keys.length)throw new Error('أضف مفتاح Gemini في الإعدادات');
   let p=PROMPT+'أجب بـ JSON فقط: {"name":"...","score":12.5'+(names?',"match":رقم_السطر_أو_null':'')+'}.';
   if(names)p+='\nقائمة تلاميذ الفوج:\n'+names.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لما كُتب في الصورة (حتى لو كان الخط رديئاً)، أو null إن لم يوجد.';
+  if(!okModel(S.model))throw new Error('اسم النموذج غير صالح — اختره من القائمة في الإعدادات');
   let err;
   for(let n=0;n<S.keys.length;n++){const idx=(kp+n)%S.keys.length;
     try{
@@ -234,13 +239,23 @@ async function gem(b64,names){
   }
   throw err;
 }
+const okModel=x=>/^[\w.-]+$/.test(x||'');
+function fillModels(){const l=[...new Set([...(S.models||[]),S.model])];
+  $('#model').innerHTML=l.map(x=>`<option value="${esc(x)}" ${x==S.model?'selected':''}>${esc(x)}</option>`).join('')+'<option value="__m">✏️ إدخال اسم يدوياً…</option>'}
+$('#model').onchange=e=>{
+  if(e.target.value==='__m'){const v=(prompt('اسم النموذج (مثال: gemini-2.5-flash)')||'').trim().replace(/^models\//,'');
+    if(okModel(v)){S.model=v;S.models=[...new Set([...(S.models||[]),v])]}else if(v)toast('اسم غير صالح: بدون مسافات أو فواصل')}
+  else S.model=e.target.value;
+  save();fillModels()};
 async function fetchModels(){
-  if(!S.keys.length)return toast('أضف مفتاحاً واحفظ أولاً');
-  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':S.keys[0]}});
+  const k=$('#keys').value.split(/\s+/).filter(Boolean)[0]||S.keys[0];
+  if(!k)return toast('أضف مفتاحاً أولاً');
+  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});
     const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
-    const l=(j.models||[]).filter(m=>/gemini/i.test(m.name)&&(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''));
-    $('#ml').innerHTML=l.map(x=>`<option value="${x}">`).join('');
-    toast(l.length+' نموذج — اضغط على خانة النموذج لاختيار أحدها');
+    const l=(j.models||[]).filter(m=>/gemini/i.test(m.name)&&(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).sort();
+    if(!l.length)throw new Error('لا نماذج متاحة');
+    S.models=l;if(!l.includes(S.model))S.model=l.find(x=>/flash/.test(x)&&!/lite|image|tts|live|thinking/.test(x))||l[0];
+    save();fillModels();toast('تم حفظ '+l.length+' نموذج في القائمة');
   }catch(e){toast('تعذر الجلب: '+e.message)}
 }
 async function testKeys(){
@@ -250,14 +265,14 @@ async function testKeys(){
       out.push((i+1)+':'+(r.ok?'✅':'❌'+r.status))}catch(e){out.push((i+1)+':❌')}}
   toast(out.join('  '));
 }
-function saveSet(){S.keys=$('#keys').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);S.model=$('#model').value.trim()||'gemini-2.5-flash';S.sn=$('#sn').checked;kp=0;save();toast('تم الحفظ ('+S.keys.length+' مفتاح)')}
+function saveSet(){S.keys=$('#keys').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);S.sn=$('#sn').checked;kp=0;save();toast('تم الحفظ ('+S.keys.length+' مفتاح)')}
 
 /* ---------- Camera ---------- */
 async function camOn(){
   if(stream||!navigator.mediaDevices)return;
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}},audio:false});
     const v=$('#vid');v.srcObject=stream;await v.play();
-    v.onloadedmetadata=null;const ar=v.videoWidth/v.videoHeight||4/3,c=$('#cam');c.style.aspectRatio=ar;c.style.maxWidth=`calc(55vh * ${ar})`;
+    v.onloadedmetadata=null;const ar=v.videoWidth/v.videoHeight||4/3,c=$('#cam');c.style.aspectRatio=ar;c.style.maxWidth=`calc(var(--ch,55vh) * ${ar})`;
   }catch(e){toast('تعذر فتح الكاميرا — استخدم زر «صورة»')}
 }
 function camOff(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
@@ -332,7 +347,7 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+b.dataset.v));
   b.dataset.v==='scan'?camOn():camOff();
 });
-$('#vb').textContent='v'+VER;$('#keys').value=S.keys.join('\n');$('#model').value=S.model;$('#sn').checked=!!S.sn;applyF();$('#fy').oninput=()=>{S.fy=$('#fy').value/100;applyF();save()};$('#fh').oninput=()=>{S.fh=$('#fh').value/100;applyF();save()};render();
+$('#vb').textContent='v'+VER;$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;applyF();$('#fy').oninput=()=>{S.fy=$('#fy').value/100;applyF();save()};$('#fh').oninput=()=>{S.fh=$('#fh').value/100;applyF();save()};render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
