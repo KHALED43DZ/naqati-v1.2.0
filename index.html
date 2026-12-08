@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.4.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.5.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -36,7 +36,8 @@ nav button.on{color:var(--pr);border-top:3px solid var(--pr)}
 .view{display:none}.view.on{display:block}
 .cam{position:relative;width:100%;margin:0 auto 10px;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3}
 .cam video{width:100%;height:100%;object-fit:cover}
-.frame{position:absolute;left:4%;top:26%;width:92%;height:18%;border:3px dashed #fff;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45)}
+.frame{position:absolute;touch-action:none;cursor:move;left:45%;top:28%;width:45%;height:12%;border:3px dashed #fff;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.45)}
+#hd{position:absolute;right:-3px;bottom:-3px;width:28px;height:28px;background:#fff;border-radius:7px;opacity:.9;cursor:nwse-resize}
 .chip{display:inline-block;padding:6px 12px;margin:3px;border:1px solid var(--pr);border-radius:20px;color:var(--pr);cursor:pointer;font-size:14px}
 .chip.on{background:var(--pr);color:#fff}
 .bar{height:8px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--pr)}
@@ -81,12 +82,11 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 <section id="v-scan" class="view">
   <div class="card">
     <div class="mu" id="prog"></div><div class="bar"><i id="pb" style="width:0"></i></div>
-    <div class="cam" id="cam"><video id="vid" playsinline muted autoplay></video><div class="frame"></div></div>
-    <p class="mu" id="tip" style="margin:0 0 4px;color:var(--pr)">💡 للدقة الأفضل أدر الهاتف أفقياً، فيصبح الشريط أكبر وأوضح.</p>
-    <p class="mu" style="margin:0 0 4px">ضع شريط (الاسم والقسم والنقطة) داخل الإطار المتقطع. يُرسل ما بداخله فقط.</p>
-    <div class="row"><div><label>موضع الإطار</label><input type="range" id="fy" min="0" max="85"></div><div><label>ارتفاعه</label><input type="range" id="fh" min="8" max="45"></div></div>
+    <div class="cam" id="cam"><video id="vid" playsinline muted autoplay></video><div class="frame"><i id="hd"></i></div></div>
+    <div class="row" style="align-items:center"><b id="step" style="font-size:18px"></b><button class="s" id="redo" hidden onclick="setStep('n')" style="flex:0;white-space:nowrap;padding:6px 10px">↺ إعادة الاسم</button></div>
+    <p class="mu" id="tip" style="margin:2px 0 6px">صوّر <b>الاسم</b> أولاً ثم <b>النقطة</b>. حرّك الإطار بإصبعك، وغيّر حجمه من المربع الأبيض في زاويته. تبدأ قراءة الاسم فوراً أثناء تصويرك للنقطة. يعمل زر الصوت للالتقاط إن سمح به متصفحك (غير مضمون).</p>
     <div class="row">
-      <button id="snap" onclick="snap()">📸 التقاط وقراءة</button>
+      <button id="snap" onclick="snap()">📸 صوّر الاسم</button>
       <label class="btn s" style="margin:0">🖼️ صورة<input type="file" id="pic" accept="image/*" hidden></label>
     </div>
   </div>
@@ -120,10 +120,8 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.4.0',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.5.0',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:'gemini-2.5-flash',fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
-const getF=()=>({x:.04,w:.92,y:S.fy??.26,h:S.fh??.18});
-function applyF(){const f=getF(),e=document.querySelector('.frame');e.style.top=f.y*100+'%';e.style.height=f.h*100+'%';$('#fy').value=f.y*100;$('#fh').value=f.h*100}
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast('تعذر الحفظ المحلي')}}
@@ -216,25 +214,26 @@ function parseScore(v){if(v==null)return null;const s=String(v).replace(/[٠-٩]
   if(!s)return null;const n=parseFloat(s[0]);return isNaN(n)||n<0||n>20?null:Math.round(n*100)/100}
 
 /* ---------- Gemini ---------- */
-const PROMPT='الصورة شريط من ورقة امتحان جزائرية فيه بالخط المطبوع «الاسم واللقب» و«القسم» و«النقطة /20»، وبجانب كل منها قيمة مكتوبة بخط اليد (أزرق أو أسود) فوق نقاط أو خط. اقرأ فقط المكتوب بخط اليد. الاسم: اللقب والاسم كما يُقرأ. النقطة: رقم من 0 إلى 20 قد يكون عشرياً (مثل 12.5 أو 12,5) وتجاهل «/ 20» المطبوعة. ما تعذّرت قراءته اجعله null. ';
+const PN='الصورة تحتوي على اسم تلميذ مكتوب بخط اليد (اللقب والاسم) بعد عبارة «الاسم واللقب». اقرأه كما هو بالعربية.';
+const PS='الصورة تحتوي على نقطة تلميذ مكتوبة بخط اليد من 20 (قد تكون عشرية مثل 12.5 أو 12,5) بجانب كلمة «النقطة» و«/ 20» المطبوعة. اقرأ النقطة المكتوبة بخط اليد فقط. أجب بـ JSON فقط: {"score":12.5} أو {"score":null} إن لم تتضح.';
 function toJSON(t){t=t.replace(/```json|```/g,'').trim();try{return JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)return JSON.parse(m[0]);throw new Error('رد غير مفهوم: '+t.slice(0,80))}}
-async function gem(b64,names){
+async function gem(b64,p){
   if(!S.keys.length)throw new Error('أضف مفتاح Gemini في الإعدادات');
-  let p=PROMPT+'أجب بـ JSON فقط: {"name":"...","score":12.5'+(names?',"match":رقم_السطر_أو_null':'')+'}.';
-  if(names)p+='\nقائمة تلاميذ الفوج:\n'+names.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لما كُتب في الصورة (حتى لو كان الخط رديئاً)، أو null إن لم يوجد.';
   if(!okModel(S.model))throw new Error('اسم النموذج غير صالح — اختره من القائمة في الإعدادات');
+  const think=/2\.5-flash(?!-lite)/.test(S.model)?{thinkingBudget:0}:/gemini-3/.test(S.model)?{thinkingLevel:'minimal'}:null;
+  const call=(k,t)=>fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.model)}:generateContent`,{method:'POST',
+    headers:{'Content-Type':'application/json','x-goog-api-key':k},
+    body:JSON.stringify({contents:[{parts:[{text:p},{inline_data:{mime_type:'image/jpeg',data:b64}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',...(t?{thinkingConfig:t}:{})}})});
   let err;
   for(let n=0;n<S.keys.length;n++){const idx=(kp+n)%S.keys.length;
     try{
-      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.model)}:generateContent`,{method:'POST',
-        headers:{'Content-Type':'application/json','x-goog-api-key':S.keys[idx]},
-        body:JSON.stringify({contents:[{parts:[{text:p},{inline_data:{mime_type:'image/jpeg',data:b64}}]}],generationConfig:{temperature:0,responseMimeType:'application/json'}})});
+      let r=await call(S.keys[idx],think);if(r.status===400&&think)r=await call(S.keys[idx],null);
       const j=await r.json().catch(()=>({}));
       if(r.ok){kp=(idx+1)%S.keys.length;
         const t=(j.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');
         if(!t)throw new Error('رد فارغ من النموذج ('+(j.candidates?.[0]?.finishReason||j.promptFeedback?.blockReason||'؟')+')');
-        const o=toJSON(t);o.raw=t;return o}
-      err=new Error('مفتاح '+(idx+1)+' — '+r.status+': '+(j.error?.message||'').slice(0,140)+(r.status==404?' (تحقق من اسم النموذج، واستعمل زر جلب النماذج)':''));
+        return toJSON(t)}
+      err=new Error('مفتاح '+(idx+1)+' — '+r.status+': '+(j.error?.message||'').slice(0,140)+(r.status==404?' (تحقق من اسم النموذج)':''));
     }catch(e){err=e}
   }
   throw err;
@@ -268,44 +267,70 @@ async function testKeys(){
 function saveSet(){S.keys=$('#keys').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);S.sn=$('#sn').checked;kp=0;save();toast('تم الحفظ ('+S.keys.length+' مفتاح)')}
 
 /* ---------- Camera ---------- */
+let step='n',shots={};
+const FR={n:{x:.45,y:.28,w:.45,h:.12},s:{x:.08,y:.28,w:.25,h:.12}};
+const getF=()=>(S.fr&&S.fr[step])||FR[step];
+function applyF(){const f=getF(),e=document.querySelector('.frame');e.style.left=f.x*100+'%';e.style.top=f.y*100+'%';e.style.width=f.w*100+'%';e.style.height=f.h*100+'%'}
+function setStep(s){step=s;$('#snap').textContent=s==='n'?'📸 صوّر الاسم':'📸 صوّر النقطة';$('#step').textContent=s==='n'?'① الاسم':'② النقطة';$('#redo').hidden=s==='n';applyF()}
+function initFrame(){
+  const e=$('.frame'),c=$('#cam');let m=null;
+  e.addEventListener('pointerdown',ev=>{ev.preventDefault();e.setPointerCapture(ev.pointerId);m={r:ev.target.id==='hd',x:ev.clientX,y:ev.clientY,f:{...getF()},b:c.getBoundingClientRect()}});
+  e.addEventListener('pointermove',ev=>{if(!m)return;const dx=(ev.clientX-m.x)/m.b.width,dy=(ev.clientY-m.y)/m.b.height,f={...m.f};
+    if(!m.r){f.x=Math.min(1-f.w,Math.max(0,f.x+dx));f.y=Math.min(1-f.h,Math.max(0,f.y+dy))}
+    else{f.w=Math.min(1-f.x,Math.max(.1,f.w+dx));f.h=Math.min(1-f.y,Math.max(.05,f.h+dy))}
+    S.fr=S.fr||{};S.fr[step]=f;applyF()});
+  const up=()=>{if(m){m=null;save()}};e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);
+}
 async function camOn(){
   if(stream||!navigator.mediaDevices)return;
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}},audio:false});
     const v=$('#vid');v.srcObject=stream;await v.play();
-    v.onloadedmetadata=null;const ar=v.videoWidth/v.videoHeight||4/3,c=$('#cam');c.style.aspectRatio=ar;c.style.maxWidth=`calc(var(--ch,55vh) * ${ar})`;
+    const ar=v.videoWidth/v.videoHeight||4/3,c=$('#cam');c.style.aspectRatio=ar;c.style.maxWidth=`calc(var(--ch,55vh) * ${ar})`;
   }catch(e){toast('تعذر فتح الكاميرا — استخدم زر «صورة»')}
 }
 function camOff(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
-function snap(){
-  const v=$('#vid');if(!v.videoWidth)return toast('الكاميرا غير جاهزة');
-  const f=getF(),sw=v.videoWidth*f.w,sh=v.videoHeight*f.h,k=Math.min(1,1600/sw),c=document.createElement('canvas');
-  c.width=sw*k;c.height=sh*k;c.getContext('2d').drawImage(v,v.videoWidth*f.x,v.videoHeight*f.y,sw,sh,0,0,c.width,c.height);
-  process(c);
-}
+function crop(img,f,maxW){
+  const iw=img.videoWidth||img.naturalWidth,ih=img.videoHeight||img.naturalHeight,sw=iw*f.w,sh=ih*f.h,k=Math.min(1,maxW/sw),c=document.createElement('canvas');
+  c.width=Math.max(1,sw*k);c.height=Math.max(1,sh*k);c.getContext('2d').drawImage(img,iw*f.x,ih*f.y,sw,sh,0,0,c.width,c.height);return c}
+function snap(){const v=$('#vid');if(!v.videoWidth)return toast('الكاميرا غير جاهزة');take(crop(v,getF(),step==='n'?900:600))}
 $('#pic').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();
-  im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;
-    c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);process(c)};im.src=URL.createObjectURL(f);e.target.value=''};
+  im.onload=()=>{const c=crop(im,{x:0,y:0,w:1,h:1},1400);URL.revokeObjectURL(im.src);take(c)};im.src=URL.createObjectURL(f);e.target.value=''};
+document.addEventListener('keydown',e=>{
+  if(!$('#v-scan').classList.contains('on')||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  if(['AudioVolumeUp','AudioVolumeDown','VolumeUp','VolumeDown','Enter'].includes(e.key)||e.code==='Space'){e.preventDefault();if(stream)snap()}});
 
-/* ---------- Verify ---------- */
-async function process(canvas){
+/* ---------- Capture flow: name then score, requests run in parallel ---------- */
+function ask(k,b){
+  let p=k==='s'?PS:PN+' أجب بـ JSON فقط: {"name":"..."}.';
+  if(k==='n'&&S.sn){const m=meta(cur()),nl=m.rows.map((r,i)=>(i+1)+'. '+nm(cur().aoa,r));
+    p=PN+' أجب بـ JSON فقط: {"name":"...","match":رقم_السطر_أو_null}.\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لما كُتب (حتى لو كان الخط رديئاً)، أو null إن لم يوجد.'}
+  return gem(b,p).then(r=>({r}),e=>({e}));
+}
+function take(c){
   if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
-  const url=canvas.toDataURL('image/jpeg',.85),ver=$('#ver');ver.hidden=false;
-  ver.innerHTML=`<img class="pv" src="${url}"><p class="mu">⏳ جارٍ القراءة بالذكاء الاصطناعي…</p>`;
-  $('#snap').disabled=true;
-  let res={name:'',score:null},msg='';
-  const nl=S.sn?meta(cur()).rows.map((r,i)=>(i+1)+'. '+nm(cur().aoa,r)):null;
-  try{res=await gem(url.split(',')[1],nl)}catch(e){msg='⚠️ '+e.message+' — اختر التلميذ والنقطة يدوياً.'}
-  $('#snap').disabled=false;
-  const a=cur().aoa,m=meta(cur()),rk=rank(res.name||'');
-  let top=rk.slice(0,4).map(x=>x.r),best=rk[0]&&rk[0].s>=.45?rk[0].r:null;
+  if(step==='n'&&!$('#ver').hidden)return toast('أكّد النتيجة الحالية أو تجاهلها أولاً');
+  const url=c.toDataURL('image/jpeg',.82),b=url.split(',')[1];
+  if(step==='n'){shots={n:url,pn:ask('n',b)};setStep('s');toast('الآن صوّر النقطة')}
+  else{shots.s=url;shots.ps=ask('s',b);const sh=shots;setStep('n');finish(sh)}
+}
+async function finish(sh){
+  const ver=$('#ver');ver.hidden=false;V=null;
+  ver.innerHTML=`<div class="row"><img class="pv" src="${sh.n}"><img class="pv" src="${sh.s}"></div><p class="mu">⏳ جارٍ القراءة…</p>`;
+  const [n,s]=await Promise.all([sh.pn,sh.ps]),m=meta(cur()),msgs=[];
+  let res={},score=null;
+  if(n.e)msgs.push('الاسم: '+n.e.message);else res=n.r||{};
+  if(s.e)msgs.push('النقطة: '+s.e.message);else score=parseScore((s.r||{}).score);
+  const rk=rank(res.name||'');let top=rk.slice(0,4).map(x=>x.r),best=rk[0]&&rk[0].s>=.45?rk[0].r:null;
   const mi=parseInt(res.match);if(S.sn&&mi>=1&&mi<=m.rows.length){best=m.rows[mi-1];top=[best,...top.filter(x=>x!==best)].slice(0,4)}
-  V={url,r:best,top,score:parseScore(res.score),read:res.name||'',msg};
+  V={urls:[sh.n,sh.s],r:best,top,score,read:res.name||'',msg:msgs.length?'⚠️ '+msgs.join(' | ')+' — أكمل يدوياً.':''};
   drawVer();
 }
+
+/* ---------- Verify ---------- */
 function drawVer(){
   const a=cur().aoa,m=meta(cur()),ver=$('#ver'),old=V.r!=null?a[V.r][S.col]:'';
   const warn=V.r!=null&&old!==''&&old!=null?`<p style="color:var(--er);margin:6px 0">⚠️ للتلميذ نقطة مسجلة: <b>${esc(old)}</b> وسيتم استبدالها.</p>`:'';
-  ver.innerHTML=`<img class="pv" src="${V.url}">
+  ver.innerHTML=`<div class="row">${V.urls.map(u=>`<img class="pv" src="${u}">`).join('')}</div>
    ${V.msg?`<p class="mu">${esc(V.msg)}</p>`:`<p class="mu">المقروء: ${esc(V.read)||'—'}</p>`}
    <div>${V.top.map(r=>`<span class="chip ${r===V.r?'on':''}" data-r="${r}">${esc(nm(a,r))}</span>`).join('')}</div>
    <label>التلميذ</label><select id="vs"><option value="">— اختر —</option>${m.rows.map(r=>`<option value="${r}" ${r===V.r?'selected':''}>${esc(nm(a,r))}</option>`).join('')}</select>
@@ -321,7 +346,7 @@ function okNext(){
   if(v==null)return toast('أدخل نقطة صحيحة بين 0 و 20');
   setCell(V.r,v);S.cur=V.r;V=null;$('#ver').hidden=true;renderProg();renderList();toast('✔️ تم الحفظ');
 }
-function skipV(){V=null;$('#ver').hidden=true}
+function skipV(){V=null;$('#ver').hidden=true;setStep('n')}
 function undo(){
   const h=S.hist.pop();if(!h)return toast('لا شيء للتراجع');
   S.sheets[h.si].aoa[h.r][h.c]=h.old;save();renderProg();renderList();toast('تم التراجع');
@@ -347,7 +372,7 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+b.dataset.v));
   b.dataset.v==='scan'?camOn():camOff();
 });
-$('#vb').textContent='v'+VER;$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;applyF();$('#fy').oninput=()=>{S.fy=$('#fy').value/100;applyF();save()};$('#fh').oninput=()=>{S.fh=$('#fh').value/100;applyF();save()};render();
+$('#vb').textContent='v'+VER;$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;initFrame();setStep('n');render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
