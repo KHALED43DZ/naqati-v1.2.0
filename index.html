@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.8.2 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.9.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -105,9 +105,10 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <input type="file" id="bf1" accept="image/*" capture="environment" hidden>
     <input type="file" id="bf2" accept="image/*" multiple hidden>
     <div class="row"><button onclick="bf1.click()">📷 تصوير صفحة</button><button class="s" onclick="bf2.click()">🖼️ من المعرض</button></div>
-    <label>أعمدة الورقة: اضغطها <b>بترتيبها على الورقة من اليمين إلى اليسار</b> (الأرقام تبيّن الترتيب)</label><div id="bcols"></div>
+    <label>الأعمدة التي تريد ملأها (اضغط لتحديدها). يقرأ Gemini عناوين أعمدة الورقة ويطابقها معها دون الاعتماد على الترتيب.</label><div id="bcols"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="borig" style="width:auto;margin-top:6px"><span>إرسال الصورة الأصلية (أدق قليلاً وأبطأ). الافتراضي: تصغيرها إلى 2200 بكسل مع بقاء الألوان كما هي.</span></label>
     <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>مطابقة التلاميذ بالموضع (رقم السطر N° أو الترتيب) بدل الاسم — أدق مع الخط الرديء، بشرط أن يطابق ترتيب القائمة ترتيب الجدول</span></label>
-    <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. تُرسل الصورة إلى Google كما هي دون أي تعديل. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
+    <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. تُرسل الصورة بألوانها دون أي معالجة. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
   </div>
   <div class="card" id="bres" hidden></div>
 </section>
@@ -147,7 +148,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.8.2',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.9.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -439,46 +440,56 @@ function resetAll(){if(!confirm('سيتم مسح الملف وكل النقاط 
   S.sheets=[];S.fn='';S.hist=[];S.cur=null;save();render()}
 
 /* ---------- Bulk: photograph a whole list (several columns) ---------- */
-let BR=[],BRC=[];
-const PB='الصورة صفحة من سجل (دفتر) أستاذ فيها قائمة تلاميذ بأسمائهم ونقاطهم المكتوبة بخط اليد. في كل سطر اسم تلميذ ونقاط في عدة أعمدة (قد يختلف لون الحبر لكل عمود، فاستعمله للتمييز بين الأعمدة). استخرج كل الأسطر بالترتيب دون تخطي أي سطر (السطر الذي نقاطه فارغة اجعل marks فيه null)، وتجاهل العناوين والمعدلات والمجاميع. اكتب في الحقل n رقم السطر المطبوع في عمود N° إن ظهر، وإلا null. النقطة من 20 وقد تحوي كسراً عشرياً يُكتب بفاصلة أو خط صغير أو دائرة (مثل 14.5 أو 6.25) والكسور الشائعة .25 و.5 و.75. لا تخمّن: ما لم يتضح اجعله null. ';
-async function fileB64(f){
-  if(/^image\/(jpeg|png|webp)$/.test(f.type)&&f.size<=7*1024*1024){
+let BR=[],BRH=[];   // BRH: أعمدة الورقة المقروءة [{printed, t: عمود الجدول أو null}]
+const PB='الصورة صفحة من سجل (دفتر) أستاذ فيها قائمة تلاميذ بأسمائهم ونقاطهم المكتوبة بخط اليد، وفي أعلاها عناوين الأعمدة المطبوعة. استخرج كل الأسطر بالترتيب دون تخطي أي سطر (السطر الفارغ اجعل marks فيه null)، وتجاهل المعدلات والمجاميع. اكتب في الحقل n رقم السطر المطبوع في عمود N° إن ظهر وإلا null. النقطة من 20 وقد تحوي كسراً عشرياً يُكتب بفاصلة أو خط صغير أو دائرة (مثل 14.5 أو 6.25)، والكسور الشائعة .25 و.5 و.75. قد يختلف لون الحبر لكل عمود فاستعمله للتمييز بين الأعمدة. لا تخمّن: ما لم يتضح اجعله null. ';
+async function fileB64(f,orig){
+  if(orig&&/^image\/(jpeg|png|webp)$/.test(f.type)&&f.size<=7*1024*1024){
     const b=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('تعذر قراءة الصورة'));r.readAsDataURL(f)});
     return{b,mime:f.type}}
   return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{
-    const mw=im.width*Math.min(1,3000/Math.max(im.width,im.height)),c=crop(im,{x:0,y:0,w:1,h:1},mw);
-    URL.revokeObjectURL(im.src);ok({b:c.toDataURL('image/jpeg',.92).split(',')[1],mime:'image/jpeg'})};
+    const side=orig?3000:2200,mw=im.width*Math.min(1,side/Math.max(im.width,im.height)),c=crop(im,{x:0,y:0,w:1,h:1},mw);
+    URL.revokeObjectURL(im.src);ok({b:c.toDataURL('image/jpeg',.88).split(',')[1],mime:'image/jpeg'})};
     im.onerror=()=>no(new Error('تعذر فتح الصورة'));im.src=URL.createObjectURL(f)})}
 function bulkCols(){
   const e=$('#bcols');if(!e)return;
   if(!S.sheets.length){e.innerHTML='';return}
   const m=meta(cur()),ok=new Set(m.cols.map(c=>c.i));
   S.bc=S.bcSet?(S.bc||[]).filter(i=>ok.has(i)):[S.col];if(!S.bc.length)S.bc=[S.col];
-  e.innerHTML=m.cols.map(c=>{const k=S.bc.indexOf(c.i);return `<span class="chip ${k>=0?'on':''}" data-bc="${c.i}">${k>=0?(k+1)+' · ':''}${esc(c.label)}</span>`}).join('');
+  e.innerHTML=m.cols.map(c=>`<span class="chip ${S.bc.includes(c.i)?'on':''}" data-bc="${c.i}">${esc(c.label)}</span>`).join('');
 }
 $('#bcols').addEventListener('click',e=>{const t=e.target.closest('[data-bc]');if(!t)return;
   const i=+t.dataset.bc;S.bc=S.bc||[];const k=S.bc.indexOf(i);
   if(k>=0){if(S.bc.length>1)S.bc.splice(k,1)}else S.bc.push(i);
   S.bcSet=true;save();bulkCols()});
+const nrm=s=>norm(s)||String(s||'').trim();
+const hasV=x=>x.vals.some((v,k)=>v!=null&&BRH[k]&&BRH[k].t!=null);
+function hdrIndex(printed,t){
+  let k=BRH.findIndex(h=>nrm(h.printed)===nrm(printed)&&nrm(printed)!=='');
+  if(k<0&&t!=null)k=BRH.findIndex(h=>h.t===t);
+  if(k<0){BRH.push({printed:String(printed||'عمود'),t});BR.forEach(x=>{x.vals.push(null);x.unc.push(false)});k=BRH.length-1}
+  return k}
 async function bulkRun(files){
   if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
   const m=meta(cur()),a=cur().aoa;
-  const cols=[...(S.bc||[S.col])];
-  if(BR.length&&JSON.stringify(BRC)!==JSON.stringify(cols)){BR=[];toast('تغيّرت الأعمدة، بدأت قائمة جديدة')}
-  BRC=cols;
-  const labs=cols.map(c=>String((m.cols.find(k=>k.i===c)||{}).label||'عمود'));
+  const cands=[...(S.bc||[S.col])].sort((x,y)=>x-y);
+  const labs=cands.map(c=>String((m.cols.find(k=>k.i===c)||{}).label||'عمود'));
   const box=$('#bres');box.hidden=false;if(!BR.length)box.innerHTML='';
-  box.insertAdjacentHTML('afterbegin','<p class="mu" id="bwait">⏳ جارٍ قراءة '+files.length+' صورة…</p>');
+  box.insertAdjacentHTML('afterbegin','<p class="mu" id="bwait">⏳ جارٍ قراءة '+files.length+' صورة… <span id="bt">0</span> ث</p>');
+  const t0=Date.now(),iv=setInterval(()=>{const e=$('#bt');if(e)e.textContent=Math.round((Date.now()-t0)/1000)},1000);
   const nl=S.sn?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
-  const p=PB+'الأعمدة المكتوبة لكل تلميذ بالترتيب الذي تظهر به على الورقة (من اليمين إلى اليسار): '+JSON.stringify(labs)+'. أجب بـ JSON فقط: {"rows":[{"n":1,"name":"...","name_uncertain":false,"marks":['+labs.map(()=>'12.5').join(',')+'],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث uncertain أرقام (تبدأ من 0) لأعمدة marks غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
-  const outs=await Promise.all(files.map(f=>fileB64(f).then(x=>gem(x.b,p,x.mime)).then(o=>({rows:Array.isArray(o.rows)?o.rows:[]}),e=>({e}))));
-  const errs=outs.filter(o=>o.e).map(o=>o.e.message),pos=$('#bpos').checked;
-  outs.forEach(o=>(o.rows||[]).forEach(x=>{const nn=parseInt(x.n),i=(pos&&files.length===1&&nn>=1&&nn<=m.rows.length)?nn-1:BR.length;let r=null;
-    if(pos){if(i<m.rows.length)r=m.rows[i]}
-    else{const mi=parseInt(x.match);if(nl&&mi>=1&&mi<=m.rows.length)r=m.rows[mi-1];else{const k=rank(x.name||'')[0];if(k&&k.s>=.5)r=k.r}}
-    const mk=Array.isArray(x.marks)?x.marks:(x.score!=null?[x.score]:[]),un=Array.isArray(x.uncertain)?x.uncertain.map(Number):[];
-    const vals=cols.map((_,k)=>parseScore(mk[k]));
-    BR.push({read:String(x.name??''),vals,unc:cols.map((_,k)=>un.includes(k)||(mk[k]!=null&&vals[k]==null)),nameU:!!x.name_uncertain,r,on:r!=null&&vals.some(v=>v!=null)})}));
+  const p=PB+'الأعمدة المطلوبة في جدول المعلم (مرقمة): '+labs.map((l,k)=>k+': '+l).join(' | ')+'. اقرأ عناوين الأعمدة المطبوعة في أعلى الصفحة وطابق كل عنوان مع أحد الأعمدة المطلوبة حسب المعنى (مثلاً «الفرض» ↔ معدل الفروض، «م.م المستمر» ↔ التقييم المستمر، «الامتحان» ↔ الاختبار) ولا تعتمد على ترتيب الأعمدة. تجاهل أي عمود لا يقابل عموداً مطلوباً. أجب بـ JSON فقط: {"columns":[{"printed":"العنوان كما هو مطبوع","target":0}],"rows":[{"n":1,"name":"...","name_uncertain":false,"marks":[12.5],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث marks مرتبة بنفس ترتيب columns (قيمة واحدة لكل عمود مطابق)، وuncertain أرقام (تبدأ من 0) للقيم غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
+  const outs=await Promise.all(files.map(f=>fileB64(f,S.orig).then(x=>gem(x.b,p,x.mime)).then(o=>({o}),e=>({e}))));
+  clearInterval(iv);
+  const errs=outs.filter(z=>z.e).map(z=>z.e.message),pos=$('#bpos').checked;
+  outs.forEach(z=>{if(!z.o)return;const o=z.o,cm=(Array.isArray(o.columns)?o.columns:[]).map(c=>{const ti=parseInt(c.target);return hdrIndex(c.printed,ti>=0&&ti<cands.length?cands[ti]:null)});
+    (Array.isArray(o.rows)?o.rows:[]).forEach(x=>{
+      const nn=parseInt(x.n),i=(pos&&files.length===1&&nn>=1&&nn<=m.rows.length)?nn-1:BR.length;let r=null;
+      if(pos){if(i<m.rows.length)r=m.rows[i]}
+      else{const mi=parseInt(x.match);if(nl&&mi>=1&&mi<=m.rows.length)r=m.rows[mi-1];else{const k=rank(x.name||'')[0];if(k&&k.s>=.5)r=k.r}}
+      const mk=Array.isArray(x.marks)?x.marks:[],un=Array.isArray(x.uncertain)?x.uncertain.map(Number):[];
+      const vals=BRH.map(()=>null),unc=BRH.map(()=>false);
+      mk.forEach((v,j)=>{const k=cm[j];if(k==null)return;vals[k]=parseScore(v);unc[k]=un.includes(j)||(v!=null&&vals[k]==null)});
+      const row={read:String(x.name??''),vals,unc,nameU:!!x.name_uncertain,r,on:false};row.on=r!=null&&hasV(row);BR.push(row)})});
   $('#bwait')?.remove();
   if(errs.length)toast('⚠️ '+errs[0]);
   if(!BR.length){box.innerHTML='<p class="mu">لم يُقرأ أي سطر. '+esc(errs[0]||'')+'</p>';return}
@@ -486,37 +497,41 @@ async function bulkRun(files){
 }
 function bulkOpts(sel){const a=cur().aoa,m=meta(cur());return '<option value="">— لا أحد —</option>'+m.rows.map(r=>`<option value="${r}" ${r===sel?'selected':''}>${esc(nm(a,r))}</option>`).join('')}
 function bulkInfo(i){const x=BR[i],a=cur().aoa,e=document.getElementById('bo'+i);if(!e)return;const row=e.closest('.bk');
-  const olds=x.r==null?[]:BRC.map((c,k)=>({k,old:a[x.r][c]})).filter(o=>o.old!==''&&o.old!=null&&x.vals[o.k]!=null);
+  const olds=x.r==null?[]:BRH.map((h,k)=>({k,old:h.t==null?'':a[x.r][h.t]})).filter(o=>o.old!==''&&o.old!=null&&x.vals[o.k]!=null);
   const dup=x.r!=null&&x.on&&BR.filter(y=>y.r===x.r&&y.on).length>1;
   e.innerHTML=esc(x.read||'—')+(x.nameU?' ⚠️':'')+(olds.length?` <span style="color:var(--er)">(الحالية: ${olds.map(o=>esc(o.old)).join(' | ')})</span>`:'')+(dup?' <b style="color:var(--er)">⚠️ مكرر</b>':'');
-  row.classList.toggle('w',x.r==null||!x.vals.some(v=>v!=null));
-  const ok=BR.filter(y=>y.on&&y.r!=null&&y.vals.some(v=>v!=null)).length;$('#bsum').textContent='محدد للنقل: '+ok+' من '+BR.length}
+  row.classList.toggle('w',x.r==null||!hasV(x));
+  const ok=BR.filter(y=>y.on&&y.r!=null&&hasV(y)).length;$('#bsum').textContent='محدد للنقل: '+ok+' من '+BR.length}
 function bulkDraw(){
-  const box=$('#bres'),m=meta(cur()),ms=cur();
-  const lb=BRC.map(c=>String((m.cols.find(k=>k.i===c)||{}).label||''));
-  box.innerHTML=`<p class="mu" id="bsum"></p><p class="mu" style="margin-top:0">في الجدول ${m.rows.length} تلميذ. الصفوف الملوّنة بالأحمر تحتاج مراجعة، والحقول البرتقالية قراءتها غير مؤكدة.</p>`+
+  const box=$('#bres'),m=meta(cur());
+  const mapUI=BRH.map((h,k)=>`<div class="row" style="flex-wrap:nowrap;margin:4px 0"><b style="flex:1;min-width:0">${esc(h.printed)}</b><span>←</span><select data-h="${k}" style="flex:1.4" class="${h.t==null?'needs':''}"><option value="">— تجاهل —</option>${m.cols.map(c=>`<option value="${c.i}" ${c.i===h.t?'selected':''}>${esc(c.label)}</option>`).join('')}</select></div>`).join('');
+  box.innerHTML=`<div style="border:1px solid var(--bd);border-radius:10px;padding:8px;margin-bottom:8px"><b>مطابقة أعمدة الورقة بأعمدة الجدول</b><p class="mu" style="margin:2px 0">قرأ Gemini عناوين الأعمدة من الورقة. تحقق من المطابقة وصحّحها قبل النقل.</p>${mapUI||'<p class="mu">لم تُقرأ عناوين أعمدة مطابقة.</p>'}</div><p class="mu" id="bsum"></p><p class="mu" style="margin-top:0">في الجدول ${m.rows.length} تلميذ. الصفوف الملوّنة بالأحمر تحتاج مراجعة، والحقول البرتقالية قراءتها غير مؤكدة.</p>`+
    BR.map((x,i)=>`<div class="bk" style="align-items:flex-start"><input type="checkbox" data-c="${i}" ${x.on?'checked':''}><div style="flex:1;min-width:0"><div class="mu" id="bo${i}"></div><select data-s="${i}" class="${x.nameU?'needs':''}">${bulkOpts(x.r)}</select>
-     <div style="display:flex;gap:6px;margin-top:6px">${BRC.map((c,k)=>`<div class="bc"><small>${esc(lb[k])}</small><input data-n="${i}" data-k="${k}" inputmode="decimal" class="${x.unc[k]?'needs':''}" value="${x.vals[k]??''}"></div>`).join('')}</div></div></div>`).join('')+
+     <div style="display:flex;gap:6px;margin-top:6px">${BRH.map((h,k)=>`<div class="bc"><small>${esc(h.printed)}</small><input data-n="${i}" data-k="${k}" inputmode="decimal" class="${x.unc[k]?'needs':''}" value="${x.vals[k]??''}"></div>`).join('')}</div></div></div>`).join('')+
    `<div class="row" style="margin-top:10px"><button onclick="bulkApply()">✅ نقل المحدد إلى الجدول</button><button class="s" onclick="bulkClear()">مسح</button><button class="s" onclick="undo()">↩️ تراجع</button></div>`;
   BR.forEach((_,i)=>bulkInfo(i));
 }
 $('#bres').addEventListener('change',e=>{const t=e.target,d=t.dataset;
-  if(d.c!=null){BR[d.c].on=t.checked;bulkInfo(+d.c)}
-  else if(d.s!=null){const x=BR[d.s];x.r=t.value===''?null:+t.value;x.nameU=false;t.classList.remove('needs');x.on=x.r!=null&&x.vals.some(v=>v!=null);t.closest('.bk').querySelector('[data-c]').checked=x.on;BR.forEach((_,i)=>bulkInfo(i))}
+  if(d.h!=null){BRH[+d.h].t=t.value===''?null:+t.value;t.classList.toggle('needs',t.value==='');BR.forEach(x=>{x.on=x.on&&hasV(x)});BR.forEach((_,i)=>bulkInfo(i))}
+  else if(d.c!=null){BR[d.c].on=t.checked;bulkInfo(+d.c)}
+  else if(d.s!=null){const x=BR[d.s];x.r=t.value===''?null:+t.value;x.nameU=false;t.classList.remove('needs');x.on=x.r!=null&&hasV(x);t.closest('.bk').querySelector('[data-c]').checked=x.on;BR.forEach((_,i)=>bulkInfo(i))}
   else if(d.n!=null){const x=BR[d.n],k=+d.k,v=parseScore(t.value);if(t.value.trim()!==''&&v==null){toast('نقطة غير صالحة');t.value=x.vals[k]??'';return}
-    x.vals[k]=v;x.unc[k]=false;t.classList.remove('needs');x.on=x.r!=null&&x.vals.some(y=>y!=null);t.closest('.bk').querySelector('[data-c]').checked=x.on;bulkInfo(+d.n)}});
+    x.vals[k]=v;x.unc[k]=false;t.classList.remove('needs');x.on=x.r!=null&&hasV(x);t.closest('.bk').querySelector('[data-c]').checked=x.on;bulkInfo(+d.n)}});
 function bulkApply(){
-  const sel=BR.filter(x=>x.on&&x.r!=null&&x.vals.some(v=>v!=null));
+  const ts=BRH.map(h=>h.t).filter(t=>t!=null);
+  if(new Set(ts).size<ts.length)return toast('⚠️ عمودان من الورقة موجّهان إلى نفس عمود الجدول، صحّح المطابقة');
+  const sel=BR.filter(x=>x.on&&x.r!=null&&hasV(x));
   if(!sel.length)return toast('لا شيء محدد للنقل');
   if(new Set(sel.map(x=>x.r)).size<sel.length)return toast('⚠️ تلميذ مكرر بين الأسطر المحددة، عدّل الاختيار');
   const b=Date.now();let n=0;
-  sel.forEach(x=>BRC.forEach((c,k)=>{if(x.vals[k]!=null){setCell(x.r,x.vals[k],b,c);n++}}));
-  renderProg();renderList();BR=[];
+  sel.forEach(x=>BRH.forEach((h,k)=>{if(h.t!=null&&x.vals[k]!=null){setCell(x.r,x.vals[k],b,h.t);n++}}));
+  renderProg();renderList();BR=[];BRH=[];
   $('#bres').innerHTML=`<p>✔️ نُقلت <b>${n}</b> نقطة لـ <b>${sel.length}</b> تلميذ.</p><button class="s" onclick="undo();$('#bres').hidden=true">↩️ تراجع عن هذه الدفعة</button>`;
 }
-function bulkClear(){BR=[];$('#bres').hidden=true;$('#bres').innerHTML=''}
+function bulkClear(){BR=[];BRH=[];$('#bres').hidden=true;$('#bres').innerHTML=''}
 $('#bf1').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
 $('#bf2').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
+$('#borig').checked=!!S.orig;$('#borig').onchange=e=>{S.orig=e.target.checked;save()};
 
 /* ---------- Backup / restore / consent ---------- */
 function afterLoad(){fillModels();$('#keys').value=S.keys.join('\n');$('#sn').checked=!!S.sn;showCons();render()}
