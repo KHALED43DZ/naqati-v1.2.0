@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.5.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.6.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -49,6 +49,8 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 #toast.on{opacity:1}
 .cam{max-width:calc(var(--ch,55vh)*1.33)}
 @media(orientation:landscape){:root{--ch:68vh}#tip{display:none}}
+.bk{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
+.bk input[type=checkbox]{width:22px;height:22px;flex:none}.bk select{padding:6px}.bk .sc{width:72px;text-align:center;flex:none}.bk.w{background:rgba(180,35,24,.1)}
 .big{font-size:28px;text-align:center;font-weight:700}
 </style>
 </head>
@@ -93,6 +95,19 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
   <div class="card" id="ver" hidden></div>
 </section>
 
+<section id="v-bulk" class="view">
+  <div class="card">
+    <h3>📃 تصوير قائمة كاملة</h3>
+    <p class="mu" id="bh"></p>
+    <input type="file" id="bf1" accept="image/*" capture="environment" hidden>
+    <input type="file" id="bf2" accept="image/*" multiple hidden>
+    <div class="row"><button onclick="bf1.click()">📷 تصوير صفحة</button><button class="s" onclick="bf2.click()">🖼️ من المعرض</button></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>القائمة بنفس ترتيب الجدول (مطابقة بالموضع بدل الاسم، أدق مع الخط الرديء)</span></label>
+    <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
+  </div>
+  <div class="card" id="bres" hidden></div>
+</section>
+
 <section id="v-list" class="view"><div class="card"><div class="mu" id="lh"></div><div id="ls"></div></div></section>
 
 <section id="v-set" class="view">
@@ -114,13 +129,14 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 <nav>
   <button data-v="file" class="on">📂<br>الملف</button>
   <button data-v="scan">📸<br>مسح</button>
+  <button data-v="bulk">📃<br>قائمة مصوّرة</button>
   <button data-v="list">📝<br>القائمة</button>
 </nav>
 <div id="toast"></div>
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.5.0',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.6.0',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:'gemini-2.5-flash',fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -183,7 +199,8 @@ $('#col').onchange=e=>{S.col=+e.target.value;save();render()};
 function cfgChange(){const c=cfgOf(cur());c.hdr=Math.max(0,(+$('#c-h').value||1)-1);c.start=Math.max(0,(+$('#c-s').value||1)-1);c.n1=+$('#c-n1').value;c.n2=+$('#c-n2').value;
   if(!meta(cur()).cols.some(k=>k.i==S.col))S.col=defCol(cur());S.cur=null;save();render()}
 ['#c-h','#c-s','#c-n1','#c-n2'].forEach(s=>$(s).onchange=cfgChange);
-function renderProg(){
+function bulkHead(){const e=$('#bh');if(!e)return;if(!S.sheets.length){e.textContent='ارفع ملفاً أولاً.';return}const c=meta(cur()).cols.find(k=>k.i==S.col);e.textContent='الهدف: '+cur().name+' — '+(c?c.label:'')}
+function renderProg(){bulkHead();
   if(!S.sheets.length){$('#prog').textContent='ارفع ملفاً أولاً من تبويب «الملف».';$('#pb').style.width=0;return}
   const m=meta(cur()),a=cur().aoa,n=m.rows.filter(r=>filled(a,r)).length;
   $('#prog').textContent=`${cur().name} — ${n}/${m.rows.length} تلميذ`;
@@ -198,7 +215,7 @@ function renderList(){
     if(i.value.trim()!==''&&v==null){toast('نقطة غير صالحة');i.value=a[r][S.col];return}
     setCell(r,v==null?'':v);renderProg();i.parentNode.classList.toggle('e',v==null)});
 }
-function setCell(r,v){const a=cur().aoa;S.hist.push({si:S.si,r,c:S.col,old:a[r][S.col]});if(S.hist.length>200)S.hist.shift();a[r][S.col]=v;save()}
+function setCell(r,v,b){const a=cur().aoa;S.hist.push({si:S.si,r,c:S.col,old:a[r][S.col],b});if(S.hist.length>200)S.hist.shift();a[r][S.col]=v;save()}
 
 /* ---------- Names & scores ---------- */
 function norm(s){return String(s||'').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^\u0621-\u064A\s]/g,' ').replace(/\s+/g,' ').trim()}
@@ -349,7 +366,9 @@ function okNext(){
 function skipV(){V=null;$('#ver').hidden=true;setStep('n')}
 function undo(){
   const h=S.hist.pop();if(!h)return toast('لا شيء للتراجع');
-  S.sheets[h.si].aoa[h.r][h.c]=h.old;save();renderProg();renderList();toast('تم التراجع');
+  S.sheets[h.si].aoa[h.r][h.c]=h.old;let n=1;
+  if(h.b)while(S.hist.length&&S.hist[S.hist.length-1].b===h.b){const g=S.hist.pop();S.sheets[g.si].aoa[g.r][g.c]=g.old;n++}
+  save();renderProg();renderList();toast('تم التراجع ('+n+')');
 }
 
 /* ---------- Export / reset ---------- */
@@ -365,6 +384,56 @@ function exp(type,ext){
 }
 function resetAll(){if(!confirm('سيتم مسح الملف وكل النقاط المحفوظة هنا (تبقى المفاتيح). متابعة؟'))return;
   S.sheets=[];S.fn='';S.hist=[];S.cur=null;save();render()}
+
+/* ---------- Bulk: photograph a whole list ---------- */
+let BR=[];
+const PB='الصورة قائمة تلاميذ مكتوبة بخط اليد (جدول أو أسطر)، في كل سطر اسم تلميذ ونقطته (من 20 عادة). استخرج كل الأسطر المكتوبة بالترتيب كما تظهر، وتجاهل العناوين والأرقام التسلسلية. النقطة قد تكون عشرية (12.5 أو 12,5)؛ إن لم تتضح فاجعلها null. ';
+function fileB64(f){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const c=crop(im,{x:0,y:0,w:1,h:1},1800);URL.revokeObjectURL(im.src);ok(c.toDataURL('image/jpeg',.85).split(',')[1])};im.onerror=()=>no(new Error('تعذر فتح الصورة'));im.src=URL.createObjectURL(f)})}
+async function bulkRun(files){
+  if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
+  const box=$('#bres');box.hidden=false;if(!BR.length)box.innerHTML='';
+  box.insertAdjacentHTML('afterbegin','<p class="mu" id="bwait">⏳ جارٍ قراءة '+files.length+' صورة…</p>');
+  const m=meta(cur()),a=cur().aoa,nl=S.sn?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
+  const p=PB+'أجب بـ JSON فقط: {"rows":[{"name":"...","score":12.5'+(nl?',"match":رقم_السطر_أو_null':'')+'}]}.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
+  const outs=await Promise.all(files.map(f=>fileB64(f).then(b=>gem(b,p)).then(o=>({rows:Array.isArray(o.rows)?o.rows:[]}),e=>({e}))));
+  const errs=outs.filter(o=>o.e).map(o=>o.e.message),pos=$('#bpos').checked;let base=BR.length;
+  outs.forEach(o=>(o.rows||[]).forEach(x=>{const i=BR.length,sc=parseScore(x.score);let r=null;
+    if(pos){if(i<m.rows.length)r=m.rows[i]}
+    else{const mi=parseInt(x.match);if(nl&&mi>=1&&mi<=m.rows.length)r=m.rows[mi-1];else{const k=rank(x.name||'')[0];if(k&&k.s>=.5)r=k.r}}
+    BR.push({read:String(x.name??''),score:sc,r,on:r!=null&&sc!=null})}));
+  $('#bwait')?.remove();
+  if(errs.length)toast('⚠️ '+errs[0]);
+  if(!BR.length){box.innerHTML='<p class="mu">لم يُقرأ أي سطر. '+esc(errs[0]||'')+'</p>';return}
+  bulkDraw();
+}
+function bulkOpts(sel){const a=cur().aoa,m=meta(cur());return '<option value="">— لا أحد —</option>'+m.rows.map(r=>`<option value="${r}" ${r===sel?'selected':''}>${esc(nm(a,r))}</option>`).join('')}
+function bulkInfo(i){const x=BR[i],a=cur().aoa,e=document.getElementById('bo'+i),row=e&&e.closest('.bk');if(!e)return;
+  const old=x.r!=null?a[x.r][S.col]:'';const dup=x.r!=null&&BR.filter(y=>y.r===x.r&&y.on).length>1&&x.on;
+  e.innerHTML=esc(x.read||'—')+(x.r!=null&&old!==''&&old!=null?` <span style="color:var(--er)">(الحالية: ${esc(old)})</span>`:'')+(dup?' <b style="color:var(--er)">⚠️ مكرر</b>':'');
+  row.classList.toggle('w',x.score==null||x.r==null);
+  const ok=BR.filter(y=>y.on&&y.r!=null&&y.score!=null).length;$('#bsum').textContent='محدد للنقل: '+ok+' من '+BR.length}
+function bulkDraw(){
+  const box=$('#bres'),m=meta(cur());
+  box.innerHTML=`<p class="mu" id="bsum"></p><p class="mu" style="margin-top:0">في الجدول ${m.rows.length} تلميذ. الصفوف الملوّنة تحتاج مراجعة.</p>`+
+   BR.map((x,i)=>`<div class="bk"><input type="checkbox" data-c="${i}" ${x.on?'checked':''}><div style="flex:1;min-width:0"><div class="mu" id="bo${i}"></div><select data-s="${i}">${bulkOpts(x.r)}</select></div><input class="sc" data-n="${i}" inputmode="decimal" value="${x.score??''}" placeholder="نقطة"></div>`).join('')+
+   `<div class="row" style="margin-top:10px"><button onclick="bulkApply()">✅ نقل المحدد إلى الجدول</button><button class="s" onclick="bulkClear()">مسح</button><button class="s" onclick="undo()">↩️ تراجع</button></div>`;
+  BR.forEach((_,i)=>bulkInfo(i));
+}
+$('#bres').addEventListener('change',e=>{const t=e.target,d=t.dataset;
+  if(d.c!=null){BR[d.c].on=t.checked;bulkInfo(+d.c)}
+  else if(d.s!=null){const x=BR[d.s];x.r=t.value===''?null:+t.value;x.on=x.r!=null&&x.score!=null;t.closest('.bk').querySelector('[data-c]').checked=x.on;BR.forEach((_,i)=>bulkInfo(i))}
+  else if(d.n!=null){const x=BR[d.n],v=parseScore(t.value);if(t.value.trim()!==''&&v==null){toast('نقطة غير صالحة');t.value=x.score??'';return}x.score=v;x.on=x.r!=null&&v!=null;t.closest('.bk').querySelector('[data-c]').checked=x.on;bulkInfo(+d.n)}});
+function bulkApply(){
+  const sel=BR.filter(x=>x.on&&x.r!=null&&x.score!=null);
+  if(!sel.length)return toast('لا شيء محدد للنقل');
+  if(new Set(sel.map(x=>x.r)).size<sel.length)return toast('⚠️ تلميذ مكرر بين الأسطر المحددة، عدّل الاختيار');
+  const b=Date.now();sel.forEach(x=>setCell(x.r,x.score,b));
+  renderProg();renderList();BR=[];
+  $('#bres').innerHTML=`<p>✔️ نُقلت <b>${sel.length}</b> نقطة إلى الجدول.</p><button class="s" onclick="undo();$('#bres').hidden=true">↩️ تراجع عن هذه الدفعة</button>`;
+}
+function bulkClear(){BR=[];$('#bres').hidden=true;$('#bres').innerHTML=''}
+$('#bf1').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
+$('#bf2').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
 
 /* ---------- Nav & init ---------- */
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
