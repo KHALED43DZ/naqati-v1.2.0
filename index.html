@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.8.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.8.1 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -51,6 +51,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 @media(orientation:landscape){:root{--ch:68vh}#tip{display:none}}
 .bk{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
 .bk input[type=checkbox]{width:22px;height:22px;flex:none}.bk select{padding:6px}.bk .sc{width:72px;text-align:center;flex:none}.bk.w{background:rgba(180,35,24,.1)}
+#ver{scroll-margin-top:64px;scroll-margin-bottom:76px}
 .needs{border-color:#d97706!important;background:rgba(217,119,6,.16)!important}
 .bc{flex:1;display:flex;flex-direction:column;min-width:0}.bc small{font-size:11px;color:var(--mu);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bc input{text-align:center;padding:6px}
 .big{font-size:28px;text-align:center;font-weight:700}
@@ -147,7 +148,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.8.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.8.1',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -378,7 +379,7 @@ function take(c){
 }
 async function finish(sh){
   const ver=$('#ver');ver.hidden=false;V=null;
-  ver.innerHTML=`<div class="row"><img class="pv" src="${sh.n}"><img class="pv" src="${sh.s}"></div><p class="mu">⏳ جارٍ القراءة…</p>`;
+  ver.innerHTML=`<div class="row"><img class="pv" src="${sh.n}"><img class="pv" src="${sh.s}"></div><p class="mu">⏳ جارٍ القراءة…</p>`;goVer();
   const [n,s]=await Promise.all([sh.pn,sh.ps]),m=meta(cur()),msgs=[];
   let res={},score=null;
   if(n.e)msgs.push('الاسم: '+n.e.message);else res=n.r||{};
@@ -386,10 +387,15 @@ async function finish(sh){
   const rk=rank(res.name||'');let top=rk.slice(0,4).map(x=>x.r),best=rk[0]&&rk[0].s>=.45?rk[0].r:null;
   const mi=parseInt(res.match);if(S.sn&&mi>=1&&mi<=m.rows.length){best=m.rows[mi-1];top=[best,...top.filter(x=>x!==best)].slice(0,4)}
   V={urls:[sh.n,sh.s],r:best,top,score,nameU:!!res.uncertain,scoreU,read:res.name||'',msg:msgs.length?'⚠️ '+msgs.join(' | ')+' — أكمل يدوياً.':''};
-  drawVer();
+  drawVer();goVer();
 }
 
 /* ---------- Verify ---------- */
+function goVer(){
+  setTimeout(()=>{const e=$('#ver');if(e.hidden)return;
+    const fit=e.getBoundingClientRect().height<=innerHeight-150;
+    e.scrollIntoView({behavior:'smooth',block:fit?'start':'end'})},60)}
+function goCam(){setTimeout(()=>window.scrollTo({top:0,behavior:'smooth'}),60)}
 function drawVer(){
   const a=cur().aoa,m=meta(cur()),ver=$('#ver'),old=V.r!=null?a[V.r][S.col]:'';
   const warn=V.r!=null&&old!==''&&old!=null?`<p style="color:var(--er);margin:6px 0">⚠️ للتلميذ نقطة مسجلة: <b>${esc(old)}</b> وسيتم استبدالها.</p>`:'';
@@ -409,9 +415,9 @@ function okNext(){
   const v=parseScore($('#vsc').value);
   if(V.r==null)return toast('اختر التلميذ');
   if(v==null)return toast('أدخل نقطة صحيحة بين 0 و 20');
-  setCell(V.r,v);S.cur=V.r;V=null;$('#ver').hidden=true;renderProg();renderList();toast('✔️ تم الحفظ');
+  setCell(V.r,v);S.cur=V.r;V=null;$('#ver').hidden=true;renderProg();renderList();toast('✔️ تم الحفظ');goCam();
 }
-function skipV(){V=null;$('#ver').hidden=true;setStep('n')}
+function skipV(){V=null;$('#ver').hidden=true;setStep('n');goCam()}
 function undo(){
   const h=S.hist.pop();if(!h)return toast('لا شيء للتراجع');
   S.sheets[h.si].aoa[h.r][h.c]=h.old;let n=1;
