@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.8.1 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.8.2 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -105,10 +105,9 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <input type="file" id="bf1" accept="image/*" capture="environment" hidden>
     <input type="file" id="bf2" accept="image/*" multiple hidden>
     <div class="row"><button onclick="bf1.click()">📷 تصوير صفحة</button><button class="s" onclick="bf2.click()">🖼️ من المعرض</button></div>
-    <label>الأعمدة الموجودة في الورقة (اضغط لتحديدها)</label><div id="bcols"></div>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="brev" style="width:auto;margin-top:6px" onchange="bulkCols()"><span>أعمدة الورقة مرتبة من اليسار إلى اليمين</span></label>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>القائمة بنفس ترتيب الجدول (مطابقة بالموضع بدل الاسم، أدق مع الخط الرديء)</span></label>
-    <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
+    <label>أعمدة الورقة: اضغطها <b>بترتيبها على الورقة من اليمين إلى اليسار</b> (الأرقام تبيّن الترتيب)</label><div id="bcols"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>مطابقة التلاميذ بالموضع (رقم السطر N° أو الترتيب) بدل الاسم — أدق مع الخط الرديء، بشرط أن يطابق ترتيب القائمة ترتيب الجدول</span></label>
+    <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. تُرسل الصورة إلى Google كما هي دون أي تعديل. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
   </div>
   <div class="card" id="bres" hidden></div>
 </section>
@@ -148,7 +147,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.8.1',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.8.2',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -264,11 +263,11 @@ function cls(st,msg,i,model){
   if(st===429||/quota|rate limit|exhausted/.test(l))return{m:'المفتاح '+(i+1)+' بلغ حد الاستخدام، جرّب لاحقاً'};
   return{m:'خطأ '+st+(msg?': '+String(msg).slice(0,120):'')};
 }
-async function gemTry(b64,p,model){
+async function gemTry(b64,p,model,mime){
   const think=/2\.5-flash(?!-lite)/.test(model)?{thinkingBudget:0}:/gemini-3/.test(model)?{thinkingLevel:'minimal'}:null;
   const call=(k,t)=>fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',
     headers:{'Content-Type':'application/json','x-goog-api-key':k},
-    body:JSON.stringify({contents:[{parts:[{text:p},{inline_data:{mime_type:'image/jpeg',data:b64}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',...(t?{thinkingConfig:t}:{})}})});
+    body:JSON.stringify({contents:[{parts:[{text:p},{inline_data:{mime_type:mime||'image/jpeg',data:b64}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',...(t?{thinkingConfig:t}:{})}})});
   let err=new Error('لا توجد مفاتيح');
   for(let n=0;n<S.keys.length;n++){const idx=(kp+n)%S.keys.length,key=S.keys[idx];
     try{
@@ -284,13 +283,13 @@ async function gemTry(b64,p,model){
   }
   return{err};
 }
-async function gem(b64,p){
+async function gem(b64,p,mime){
   if(!S.keys.length)throw new Error('أضف مفتاح Gemini في الإعدادات');
   let model=S.model,last;const tried=new Set();
   if(!okModel(model))model=DEF;
   for(;;){
     tried.add(model);
-    const r=await gemTry(b64,p,model);
+    const r=await gemTry(b64,p,model,mime);
     if(r.data){if(model!==S.model){S.model=model;save();fillModels();toast('تم التحويل تلقائياً إلى النموذج: '+model)}return r.data}
     last=r.err;if(!r.noModel)break;
     if(!(S.models||[]).length)await fetchModels(true);
@@ -441,40 +440,40 @@ function resetAll(){if(!confirm('سيتم مسح الملف وكل النقاط 
 
 /* ---------- Bulk: photograph a whole list (several columns) ---------- */
 let BR=[],BRC=[];
-const PB='الصورة قائمة تلاميذ مكتوبة بخط اليد (جدول أو أسطر)، في كل سطر اسم تلميذ ونقاطه (من 20). استخرج كل الأسطر المكتوبة بالترتيب كما تظهر، وتجاهل العناوين والأرقام التسلسلية والمعدلات. النقطة قد تكون عشرية (12.5 أو 12,5). لا تخمّن: ما لم يتضح اجعله null. ';
-function enhance(c){
-  const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;let s=0;
-  for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;s+=g}
-  const m=s/(p.length/4);
-  for(let i=0;i<p.length;i+=4){const v=Math.max(0,Math.min(255,(p[i]-m)*1.5+m));p[i]=p[i+1]=p[i+2]=v}
-  x.putImageData(d,0,0);return c}
-function fileB64(f){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{
-  const mw=im.width*Math.min(1,2000/Math.max(im.width,im.height)),c=enhance(crop(im,{x:0,y:0,w:1,h:1},mw));
-  URL.revokeObjectURL(im.src);ok(c.toDataURL('image/jpeg',.85).split(',')[1])};
-  im.onerror=()=>no(new Error('تعذر فتح الصورة'));im.src=URL.createObjectURL(f)})}
+const PB='الصورة صفحة من سجل (دفتر) أستاذ فيها قائمة تلاميذ بأسمائهم ونقاطهم المكتوبة بخط اليد. في كل سطر اسم تلميذ ونقاط في عدة أعمدة (قد يختلف لون الحبر لكل عمود، فاستعمله للتمييز بين الأعمدة). استخرج كل الأسطر بالترتيب دون تخطي أي سطر (السطر الذي نقاطه فارغة اجعل marks فيه null)، وتجاهل العناوين والمعدلات والمجاميع. اكتب في الحقل n رقم السطر المطبوع في عمود N° إن ظهر، وإلا null. النقطة من 20 وقد تحوي كسراً عشرياً يُكتب بفاصلة أو خط صغير أو دائرة (مثل 14.5 أو 6.25) والكسور الشائعة .25 و.5 و.75. لا تخمّن: ما لم يتضح اجعله null. ';
+async function fileB64(f){
+  if(/^image\/(jpeg|png|webp)$/.test(f.type)&&f.size<=7*1024*1024){
+    const b=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('تعذر قراءة الصورة'));r.readAsDataURL(f)});
+    return{b,mime:f.type}}
+  return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{
+    const mw=im.width*Math.min(1,3000/Math.max(im.width,im.height)),c=crop(im,{x:0,y:0,w:1,h:1},mw);
+    URL.revokeObjectURL(im.src);ok({b:c.toDataURL('image/jpeg',.92).split(',')[1],mime:'image/jpeg'})};
+    im.onerror=()=>no(new Error('تعذر فتح الصورة'));im.src=URL.createObjectURL(f)})}
 function bulkCols(){
   const e=$('#bcols');if(!e)return;
   if(!S.sheets.length){e.innerHTML='';return}
   const m=meta(cur()),ok=new Set(m.cols.map(c=>c.i));
   S.bc=S.bcSet?(S.bc||[]).filter(i=>ok.has(i)):[S.col];if(!S.bc.length)S.bc=[S.col];
-  e.innerHTML=m.cols.map(c=>`<label class="chip ${S.bc.includes(c.i)?'on':''}"><input type="checkbox" data-bc="${c.i}" ${S.bc.includes(c.i)?'checked':''} hidden>${esc(c.label)}</label>`).join('');
+  e.innerHTML=m.cols.map(c=>{const k=S.bc.indexOf(c.i);return `<span class="chip ${k>=0?'on':''}" data-bc="${c.i}">${k>=0?(k+1)+' · ':''}${esc(c.label)}</span>`}).join('');
 }
-$('#bcols').addEventListener('change',()=>{
-  S.bc=[...document.querySelectorAll('#bcols input:checked')].map(i=>+i.dataset.bc);S.bcSet=true;if(!S.bc.length)S.bc=[S.col];save();bulkCols()});
+$('#bcols').addEventListener('click',e=>{const t=e.target.closest('[data-bc]');if(!t)return;
+  const i=+t.dataset.bc;S.bc=S.bc||[];const k=S.bc.indexOf(i);
+  if(k>=0){if(S.bc.length>1)S.bc.splice(k,1)}else S.bc.push(i);
+  S.bcSet=true;save();bulkCols()});
 async function bulkRun(files){
   if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
   const m=meta(cur()),a=cur().aoa;
-  let cols=[...(S.bc||[S.col])].sort((x,y)=>x-y);if($('#brev').checked)cols.reverse();
+  const cols=[...(S.bc||[S.col])];
   if(BR.length&&JSON.stringify(BRC)!==JSON.stringify(cols)){BR=[];toast('تغيّرت الأعمدة، بدأت قائمة جديدة')}
   BRC=cols;
   const labs=cols.map(c=>String((m.cols.find(k=>k.i===c)||{}).label||'عمود'));
   const box=$('#bres');box.hidden=false;if(!BR.length)box.innerHTML='';
   box.insertAdjacentHTML('afterbegin','<p class="mu" id="bwait">⏳ جارٍ قراءة '+files.length+' صورة…</p>');
   const nl=S.sn?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
-  const p=PB+'الأعمدة المكتوبة لكل تلميذ بالترتيب الذي تظهر به على الورقة (من اليمين إلى اليسار): '+JSON.stringify(labs)+'. أجب بـ JSON فقط: {"rows":[{"name":"...","name_uncertain":false,"marks":['+labs.map(()=>'12.5').join(',')+'],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث uncertain أرقام (تبدأ من 0) لأعمدة marks غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
-  const outs=await Promise.all(files.map(f=>fileB64(f).then(b=>gem(b,p)).then(o=>({rows:Array.isArray(o.rows)?o.rows:[]}),e=>({e}))));
+  const p=PB+'الأعمدة المكتوبة لكل تلميذ بالترتيب الذي تظهر به على الورقة (من اليمين إلى اليسار): '+JSON.stringify(labs)+'. أجب بـ JSON فقط: {"rows":[{"n":1,"name":"...","name_uncertain":false,"marks":['+labs.map(()=>'12.5').join(',')+'],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث uncertain أرقام (تبدأ من 0) لأعمدة marks غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
+  const outs=await Promise.all(files.map(f=>fileB64(f).then(x=>gem(x.b,p,x.mime)).then(o=>({rows:Array.isArray(o.rows)?o.rows:[]}),e=>({e}))));
   const errs=outs.filter(o=>o.e).map(o=>o.e.message),pos=$('#bpos').checked;
-  outs.forEach(o=>(o.rows||[]).forEach(x=>{const i=BR.length;let r=null;
+  outs.forEach(o=>(o.rows||[]).forEach(x=>{const nn=parseInt(x.n),i=(pos&&files.length===1&&nn>=1&&nn<=m.rows.length)?nn-1:BR.length;let r=null;
     if(pos){if(i<m.rows.length)r=m.rows[i]}
     else{const mi=parseInt(x.match);if(nl&&mi>=1&&mi<=m.rows.length)r=m.rows[mi-1];else{const k=rank(x.name||'')[0];if(k&&k.s>=.5)r=k.r}}
     const mk=Array.isArray(x.marks)?x.marks:(x.score!=null?[x.score]:[]),un=Array.isArray(x.uncertain)?x.uncertain.map(Number):[];
