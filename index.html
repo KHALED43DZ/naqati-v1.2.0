@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.7.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.8.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -51,6 +51,8 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 @media(orientation:landscape){:root{--ch:68vh}#tip{display:none}}
 .bk{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
 .bk input[type=checkbox]{width:22px;height:22px;flex:none}.bk select{padding:6px}.bk .sc{width:72px;text-align:center;flex:none}.bk.w{background:rgba(180,35,24,.1)}
+.needs{border-color:#d97706!important;background:rgba(217,119,6,.16)!important}
+.bc{flex:1;display:flex;flex-direction:column;min-width:0}.bc small{font-size:11px;color:var(--mu);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bc input{text-align:center;padding:6px}
 .big{font-size:28px;text-align:center;font-weight:700}
 </style>
 </head>
@@ -102,6 +104,8 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <input type="file" id="bf1" accept="image/*" capture="environment" hidden>
     <input type="file" id="bf2" accept="image/*" multiple hidden>
     <div class="row"><button onclick="bf1.click()">📷 تصوير صفحة</button><button class="s" onclick="bf2.click()">🖼️ من المعرض</button></div>
+    <label>الأعمدة الموجودة في الورقة (اضغط لتحديدها)</label><div id="bcols"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="brev" style="width:auto;margin-top:6px" onchange="bulkCols()"><span>أعمدة الورقة مرتبة من اليسار إلى اليمين</span></label>
     <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>القائمة بنفس ترتيب الجدول (مطابقة بالموضع بدل الاسم، أدق مع الخط الرديء)</span></label>
     <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
   </div>
@@ -119,9 +123,16 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <select id="model" dir="ltr"></select>
     <button class="s" onclick="fetchModels()" style="width:100%;margin-top:6px">🔄 استدعاء النماذج المتاحة وحفظها</button>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sn" style="width:auto;margin-top:5px"><span>تحسين الدقة: إرسال قائمة أسماء الفوج (الأسماء فقط) مع الصورة ليختار Gemini أقرب اسم. مفيد مع الخط الرديء، لكنه يرسل أسماء التلاميذ إلى Google.</span></label>
+    <p class="mu" id="cons"></p>
     <button onclick="saveSet()" style="margin-top:10px;width:100%">حفظ الإعدادات</button>
     <p class="mu">المفاتيح تُحفظ في متصفحك فقط ولا تُرسل إلا إلى Google. تُرسل صورة الترويسة المقصوصة فقط، دون بقية الورقة. احصل على مفتاح مجاني من Google AI Studio.</p>
     <button class="s" onclick="testKeys()" style="width:100%">اختبار المفاتيح</button>
+  </div>
+  <div class="card">
+    <h3>نسخة احتياطية</h3>
+    <div class="row"><button class="s" onclick="backup()">⬇️ تصدير نسخة</button><button class="s" onclick="bkf.click()">⬆️ استعادة نسخة</button></div>
+    <input type="file" id="bkf" accept=".json,application/json" hidden>
+    <p class="mu">تتضمن الملف والنقاط والإعدادات، دون مفاتيح Gemini. وللتطبيق أيضاً نسخة داخلية تلقائية في المتصفح.</p>
   </div>
 </section>
 
@@ -136,13 +147,18 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.7.0',$=s=>document.querySelector(s),LS='naqati_v1';
-let S={sheets:[],si:0,col:4,keys:[],model:'gemini-2.5-flash',fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
+const VER='1.8.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
-function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast('تعذر الحفظ المحلي')}}
+const idb={db:null,
+  open(){return new Promise((ok,no)=>{const r=indexedDB.open('naqati',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
+  async put(v){try{const d=this.db||(this.db=await this.open());d.transaction('s','readwrite').objectStore('s').put(v,'state')}catch(e){}},
+  async get(){try{const d=this.db||(this.db=await this.open());return await new Promise(ok=>{const q=d.transaction('s').objectStore('s').get('state');q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch(e){return null}}};
+function save(){let j;try{j=JSON.stringify(S);localStorage.setItem(LS,j)}catch(e){toast('تعذر الحفظ المحلي')}idb.put(j||JSON.stringify(S))}
 try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
-if(!/^[\w.-]+$/.test(S.model||''))S.model='gemini-2.5-flash';
+if(!/^[\w.-]+$/.test(S.model||'')||(S.mv!==2&&S.model==='gemini-2.5-flash'))S.model=DEF;S.mv=2;
+if(S.sn&&!S.consent)S.sn=false;
 
 /* ---------- Sheet helpers ---------- */
 function lab(sh){
@@ -205,7 +221,7 @@ $('#col').onchange=e=>{S.col=+e.target.value;save();render()};
 function cfgChange(){const c=cfgOf(cur());c.hdr=Math.max(0,(+$('#c-h').value||1)-1);c.start=Math.max(0,(+$('#c-s').value||1)-1);c.n1=+$('#c-n1').value;c.n2=+$('#c-n2').value;
   if(!meta(cur()).cols.some(k=>k.i==S.col))S.col=defCol(cur());S.cur=null;save();render()}
 ['#c-h','#c-s','#c-n1','#c-n2'].forEach(s=>$(s).onchange=cfgChange);
-function bulkHead(){const e=$('#bh');if(!e)return;if(!S.sheets.length){e.textContent='ارفع ملفاً أولاً.';return}const c=meta(cur()).cols.find(k=>k.i==S.col);e.textContent='الهدف: '+lab(cur())+' — '+(c?c.label:'')}
+function bulkHead(){bulkCols();const e=$('#bh');if(!e)return;if(!S.sheets.length){e.textContent='ارفع ملفاً أولاً.';return}const c=meta(cur()).cols.find(k=>k.i==S.col);e.textContent='الهدف: '+lab(cur())+' — '+(c?c.label:'')}
 function renderProg(){bulkHead();
   if(!S.sheets.length){$('#prog').textContent='ارفع ملفاً أولاً من تبويب «الملف».';$('#pb').style.width=0;return}
   const m=meta(cur()),a=cur().aoa,n=m.rows.filter(r=>filled(a,r)).length;
@@ -221,7 +237,7 @@ function renderList(){
     if(i.value.trim()!==''&&v==null){toast('نقطة غير صالحة');i.value=a[r][S.col];return}
     setCell(r,v==null?'':v);renderProg();i.parentNode.classList.toggle('e',v==null)});
 }
-function setCell(r,v,b){const a=cur().aoa;S.hist.push({si:S.si,r,c:S.col,old:a[r][S.col],b});if(S.hist.length>200)S.hist.shift();a[r][S.col]=v;save()}
+function setCell(r,v,b,c){const a=cur().aoa,col=c??S.col;S.hist.push({si:S.si,r,c:col,old:a[r][col],b});if(S.hist.length>300)S.hist.shift();a[r][col]=v;save()}
 
 /* ---------- Names & scores ---------- */
 function norm(s){return String(s||'').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^\u0621-\u064A\s]/g,' ').replace(/\s+/g,' ').trim()}
@@ -237,29 +253,50 @@ function parseScore(v){if(v==null)return null;const s=String(v).replace(/[٠-٩]
   if(!s)return null;const n=parseFloat(s[0]);return isNaN(n)||n<0||n>20?null:Math.round(n*100)/100}
 
 /* ---------- Gemini ---------- */
-const PN='الصورة تحتوي على اسم تلميذ مكتوب بخط اليد (اللقب والاسم) بعد عبارة «الاسم واللقب». اقرأه كما هو بالعربية.';
-const PS='الصورة تحتوي على نقطة تلميذ مكتوبة بخط اليد من 20 (قد تكون عشرية مثل 12.5 أو 12,5) بجانب كلمة «النقطة» و«/ 20» المطبوعة. اقرأ النقطة المكتوبة بخط اليد فقط. أجب بـ JSON فقط: {"score":12.5} أو {"score":null} إن لم تتضح.';
+const PN='الصورة تحتوي على اسم تلميذ مكتوب بخط اليد (اللقب والاسم) بعد عبارة «الاسم واللقب». اقرأه كما هو بالعربية. لا تخمّن: إن لم تتأكد من القراءة فاجعل uncertain=true.';
+const PS='الصورة تحتوي على نقطة تلميذ مكتوبة بخط اليد من 20 (قد تكون عشرية مثل 12.5 أو 12,5) بجانب كلمة «النقطة» و«/ 20» المطبوعة. اقرأ النقطة المكتوبة بخط اليد فقط. لا تخمّن: إن لم تتضح فاجعلها null وuncertain=true، وإن كانت القراءة محتملة لكن غير مؤكدة فاجعل uncertain=true. أجب بـ JSON فقط: {"score":12.5,"uncertain":false}.';
 function toJSON(t){t=t.replace(/```json|```/g,'').trim();try{return JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)return JSON.parse(m[0]);throw new Error('رد غير مفهوم: '+t.slice(0,80))}}
-async function gem(b64,p){
-  if(!S.keys.length)throw new Error('أضف مفتاح Gemini في الإعدادات');
-  if(!okModel(S.model))throw new Error('اسم النموذج غير صالح — اختره من القائمة في الإعدادات');
-  const think=/2\.5-flash(?!-lite)/.test(S.model)?{thinkingBudget:0}:/gemini-3/.test(S.model)?{thinkingLevel:'minimal'}:null;
-  const call=(k,t)=>fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(S.model)}:generateContent`,{method:'POST',
+function cls(st,msg,i,model){
+  const l=String(msg||'').toLowerCase();
+  if(st===404||/not found|not supported|no longer available/.test(l))return{noModel:true,m:'النموذج «'+model+'» غير متاح'};
+  if(st===401||st===403||/api key|unauthorized|permission|invalid key/.test(l))return{m:'المفتاح '+(i+1)+' غير صالح أو غير مصرّح به'};
+  if(st===429||/quota|rate limit|exhausted/.test(l))return{m:'المفتاح '+(i+1)+' بلغ حد الاستخدام، جرّب لاحقاً'};
+  return{m:'خطأ '+st+(msg?': '+String(msg).slice(0,120):'')};
+}
+async function gemTry(b64,p,model){
+  const think=/2\.5-flash(?!-lite)/.test(model)?{thinkingBudget:0}:/gemini-3/.test(model)?{thinkingLevel:'minimal'}:null;
+  const call=(k,t)=>fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',
     headers:{'Content-Type':'application/json','x-goog-api-key':k},
     body:JSON.stringify({contents:[{parts:[{text:p},{inline_data:{mime_type:'image/jpeg',data:b64}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',...(t?{thinkingConfig:t}:{})}})});
-  let err;
-  for(let n=0;n<S.keys.length;n++){const idx=(kp+n)%S.keys.length;
+  let err=new Error('لا توجد مفاتيح');
+  for(let n=0;n<S.keys.length;n++){const idx=(kp+n)%S.keys.length,key=S.keys[idx];
     try{
-      let r=await call(S.keys[idx],think);if(r.status===400&&think)r=await call(S.keys[idx],null);
+      let r=await call(key,think);
+      if(r.status===400&&think){const jj=await r.clone().json().catch(()=>({}));if(/think|budget|level/i.test(jj.error?.message||''))r=await call(key,null)}
       const j=await r.json().catch(()=>({}));
       if(r.ok){kp=(idx+1)%S.keys.length;
         const t=(j.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');
         if(!t)throw new Error('رد فارغ من النموذج ('+(j.candidates?.[0]?.finishReason||j.promptFeedback?.blockReason||'؟')+')');
-        return toJSON(t)}
-      err=new Error('مفتاح '+(idx+1)+' — '+r.status+': '+(j.error?.message||'').slice(0,140)+(r.status==404?' (تحقق من اسم النموذج)':''));
-    }catch(e){err=e}
+        return{data:toJSON(t)}}
+      const c=cls(r.status,j.error?.message,idx,model);err=new Error(c.m);if(c.noModel)return{err,noModel:true};
+    }catch(e){err=/failed to fetch|networkerror|load failed/i.test(e.message)?new Error('تعذر الاتصال بالإنترنت'):e}
   }
-  throw err;
+  return{err};
+}
+async function gem(b64,p){
+  if(!S.keys.length)throw new Error('أضف مفتاح Gemini في الإعدادات');
+  let model=S.model,last;const tried=new Set();
+  if(!okModel(model))model=DEF;
+  for(;;){
+    tried.add(model);
+    const r=await gemTry(b64,p,model);
+    if(r.data){if(model!==S.model){S.model=model;save();fillModels();toast('تم التحويل تلقائياً إلى النموذج: '+model)}return r.data}
+    last=r.err;if(!r.noModel)break;
+    if(!(S.models||[]).length)await fetchModels(true);
+    model=(S.models||[]).find(x=>!tried.has(x)&&/flash/.test(x)&&!/image|tts|live|thinking|embed|robotics/.test(x));
+    if(!model)break;
+  }
+  throw last;
 }
 const okModel=x=>/^[\w.-]+$/.test(x||'');
 function fillModels(){const l=[...new Set([...(S.models||[]),S.model])];
@@ -269,16 +306,17 @@ $('#model').onchange=e=>{
     if(okModel(v)){S.model=v;S.models=[...new Set([...(S.models||[]),v])]}else if(v)toast('اسم غير صالح: بدون مسافات أو فواصل')}
   else S.model=e.target.value;
   save();fillModels()};
-async function fetchModels(){
+async function fetchModels(q){
   const k=$('#keys').value.split(/\s+/).filter(Boolean)[0]||S.keys[0];
-  if(!k)return toast('أضف مفتاحاً أولاً');
+  if(!k){if(!q)toast('أضف مفتاحاً أولاً');return false}
   try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});
     const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
     const l=(j.models||[]).filter(m=>/gemini/i.test(m.name)&&(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).sort();
     if(!l.length)throw new Error('لا نماذج متاحة');
-    S.models=l;if(!l.includes(S.model))S.model=l.find(x=>/flash/.test(x)&&!/lite|image|tts|live|thinking/.test(x))||l[0];
-    save();fillModels();toast('تم حفظ '+l.length+' نموذج في القائمة');
-  }catch(e){toast('تعذر الجلب: '+e.message)}
+    const bad=/image|tts|live|thinking|embed|robotics/;
+    S.models=l;if(!l.includes(S.model))S.model=l.find(x=>/flash-lite/.test(x)&&!bad.test(x))||l.find(x=>/flash/.test(x)&&!bad.test(x))||l[0];
+    save();fillModels();if(!q)toast('تم حفظ '+l.length+' نموذج في القائمة');return true;
+  }catch(e){if(!q)toast('تعذر الجلب: '+e.message);return false}
 }
 async function testKeys(){
   if(!S.keys.length)return toast('لا توجد مفاتيح');
@@ -287,7 +325,7 @@ async function testKeys(){
       out.push((i+1)+':'+(r.ok?'✅':'❌'+r.status))}catch(e){out.push((i+1)+':❌')}}
   toast(out.join('  '));
 }
-function saveSet(){S.keys=$('#keys').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);S.sn=$('#sn').checked;kp=0;save();toast('تم الحفظ ('+S.keys.length+' مفتاح)')}
+function saveSet(){S.keys=$('#keys').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);kp=0;save();toast('تم الحفظ ('+S.keys.length+' مفتاح)')}
 
 /* ---------- Camera ---------- */
 let step='n',shots={};
@@ -324,9 +362,11 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- Capture flow: name then score, requests run in parallel ---------- */
 function ask(k,b){
-  let p=k==='s'?PS:PN+' أجب بـ JSON فقط: {"name":"..."}.';
-  if(k==='n'&&S.sn){const m=meta(cur()),nl=m.rows.map((r,i)=>(i+1)+'. '+nm(cur().aoa,r));
-    p=PN+' أجب بـ JSON فقط: {"name":"...","match":رقم_السطر_أو_null}.\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لما كُتب (حتى لو كان الخط رديئاً)، أو null إن لم يوجد.'}
+  let p;
+  if(k==='s')p=PS;
+  else if(S.sn){const m=meta(cur()),nl=m.rows.map((r,i)=>(i+1)+'. '+nm(cur().aoa,r));
+    p=PN+' أجب بـ JSON فقط: {"name":"...","uncertain":false,"match":رقم_السطر_أو_null}.\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لما كُتب (حتى لو كان الخط رديئاً)، أو null إن لم يوجد.'}
+  else p=PN+' أجب بـ JSON فقط: {"name":"...","uncertain":false}.';
   return gem(b,p).then(r=>({r}),e=>({e}));
 }
 function take(c){
@@ -342,10 +382,10 @@ async function finish(sh){
   const [n,s]=await Promise.all([sh.pn,sh.ps]),m=meta(cur()),msgs=[];
   let res={},score=null;
   if(n.e)msgs.push('الاسم: '+n.e.message);else res=n.r||{};
-  if(s.e)msgs.push('النقطة: '+s.e.message);else score=parseScore((s.r||{}).score);
+  if(s.e)msgs.push('النقطة: '+s.e.message);else score=parseScore((s.r||{}).score);const scoreU=!!(s.r&&(s.r.uncertain||s.r.score==null));
   const rk=rank(res.name||'');let top=rk.slice(0,4).map(x=>x.r),best=rk[0]&&rk[0].s>=.45?rk[0].r:null;
   const mi=parseInt(res.match);if(S.sn&&mi>=1&&mi<=m.rows.length){best=m.rows[mi-1];top=[best,...top.filter(x=>x!==best)].slice(0,4)}
-  V={urls:[sh.n,sh.s],r:best,top,score,read:res.name||'',msg:msgs.length?'⚠️ '+msgs.join(' | ')+' — أكمل يدوياً.':''};
+  V={urls:[sh.n,sh.s],r:best,top,score,nameU:!!res.uncertain,scoreU,read:res.name||'',msg:msgs.length?'⚠️ '+msgs.join(' | ')+' — أكمل يدوياً.':''};
   drawVer();
 }
 
@@ -356,12 +396,14 @@ function drawVer(){
   ver.innerHTML=`<div class="row">${V.urls.map(u=>`<img class="pv" src="${u}">`).join('')}</div>
    ${V.msg?`<p class="mu">${esc(V.msg)}</p>`:`<p class="mu">المقروء: ${esc(V.read)||'—'}</p>`}
    <div>${V.top.map(r=>`<span class="chip ${r===V.r?'on':''}" data-r="${r}">${esc(nm(a,r))}</span>`).join('')}</div>
-   <label>التلميذ</label><select id="vs"><option value="">— اختر —</option>${m.rows.map(r=>`<option value="${r}" ${r===V.r?'selected':''}>${esc(nm(a,r))}</option>`).join('')}</select>
-   <label>النقطة /20</label><input id="vsc" class="big" inputmode="decimal" value="${V.score??''}">
+   ${(V.nameU||V.scoreU)?`<p style="color:#d97706;margin:6px 0">⚠️ بعض القراءة غير مؤكدة (الحقول الملوّنة)، تحقق منها.</p>`:''}
+   <label>التلميذ</label><select id="vs" class="${V.nameU?'needs':''}"><option value="">— اختر —</option>${m.rows.map(r=>`<option value="${r}" ${r===V.r?'selected':''}>${esc(nm(a,r))}</option>`).join('')}</select>
+   <label>النقطة /20</label><input id="vsc" class="big ${V.scoreU?'needs':''}" inputmode="decimal" value="${V.score??''}">
    ${warn}
    <div class="row" style="margin-top:10px"><button onclick="okNext()">✅ تأكيد والتالي</button><button class="s" onclick="skipV()">تجاهل</button><button class="s" onclick="undo()">↩️ تراجع</button></div>`;
-  ver.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{V.score=parseScore($('#vsc').value);V.r=+c.dataset.r;drawVer()});
-  $('#vs').onchange=e=>{V.score=parseScore($('#vsc').value);V.r=e.target.value===''?null:+e.target.value;drawVer()};
+  ver.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{V.score=parseScore($('#vsc').value);V.r=+c.dataset.r;V.nameU=false;drawVer()});
+  $('#vs').onchange=e=>{V.score=parseScore($('#vsc').value);V.r=e.target.value===''?null:+e.target.value;V.nameU=false;drawVer()};
+  $('#vsc').oninput=e=>{V.scoreU=false;e.target.classList.remove('needs')};
 }
 function okNext(){
   const v=parseScore($('#vsc').value);
@@ -391,55 +433,102 @@ function exp(type,ext){
 function resetAll(){if(!confirm('سيتم مسح الملف وكل النقاط المحفوظة هنا (تبقى المفاتيح). متابعة؟'))return;
   S.sheets=[];S.fn='';S.hist=[];S.cur=null;save();render()}
 
-/* ---------- Bulk: photograph a whole list ---------- */
-let BR=[];
-const PB='الصورة قائمة تلاميذ مكتوبة بخط اليد (جدول أو أسطر)، في كل سطر اسم تلميذ ونقطته (من 20 عادة). استخرج كل الأسطر المكتوبة بالترتيب كما تظهر، وتجاهل العناوين والأرقام التسلسلية. النقطة قد تكون عشرية (12.5 أو 12,5)؛ إن لم تتضح فاجعلها null. ';
-function fileB64(f){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const c=crop(im,{x:0,y:0,w:1,h:1},1800);URL.revokeObjectURL(im.src);ok(c.toDataURL('image/jpeg',.85).split(',')[1])};im.onerror=()=>no(new Error('تعذر فتح الصورة'));im.src=URL.createObjectURL(f)})}
+/* ---------- Bulk: photograph a whole list (several columns) ---------- */
+let BR=[],BRC=[];
+const PB='الصورة قائمة تلاميذ مكتوبة بخط اليد (جدول أو أسطر)، في كل سطر اسم تلميذ ونقاطه (من 20). استخرج كل الأسطر المكتوبة بالترتيب كما تظهر، وتجاهل العناوين والأرقام التسلسلية والمعدلات. النقطة قد تكون عشرية (12.5 أو 12,5). لا تخمّن: ما لم يتضح اجعله null. ';
+function enhance(c){
+  const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;let s=0;
+  for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;s+=g}
+  const m=s/(p.length/4);
+  for(let i=0;i<p.length;i+=4){const v=Math.max(0,Math.min(255,(p[i]-m)*1.5+m));p[i]=p[i+1]=p[i+2]=v}
+  x.putImageData(d,0,0);return c}
+function fileB64(f){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{
+  const mw=im.width*Math.min(1,2000/Math.max(im.width,im.height)),c=enhance(crop(im,{x:0,y:0,w:1,h:1},mw));
+  URL.revokeObjectURL(im.src);ok(c.toDataURL('image/jpeg',.85).split(',')[1])};
+  im.onerror=()=>no(new Error('تعذر فتح الصورة'));im.src=URL.createObjectURL(f)})}
+function bulkCols(){
+  const e=$('#bcols');if(!e)return;
+  if(!S.sheets.length){e.innerHTML='';return}
+  const m=meta(cur()),ok=new Set(m.cols.map(c=>c.i));
+  S.bc=S.bcSet?(S.bc||[]).filter(i=>ok.has(i)):[S.col];if(!S.bc.length)S.bc=[S.col];
+  e.innerHTML=m.cols.map(c=>`<label class="chip ${S.bc.includes(c.i)?'on':''}"><input type="checkbox" data-bc="${c.i}" ${S.bc.includes(c.i)?'checked':''} hidden>${esc(c.label)}</label>`).join('');
+}
+$('#bcols').addEventListener('change',()=>{
+  S.bc=[...document.querySelectorAll('#bcols input:checked')].map(i=>+i.dataset.bc);S.bcSet=true;if(!S.bc.length)S.bc=[S.col];save();bulkCols()});
 async function bulkRun(files){
   if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
+  const m=meta(cur()),a=cur().aoa;
+  let cols=[...(S.bc||[S.col])].sort((x,y)=>x-y);if($('#brev').checked)cols.reverse();
+  if(BR.length&&JSON.stringify(BRC)!==JSON.stringify(cols)){BR=[];toast('تغيّرت الأعمدة، بدأت قائمة جديدة')}
+  BRC=cols;
+  const labs=cols.map(c=>String((m.cols.find(k=>k.i===c)||{}).label||'عمود'));
   const box=$('#bres');box.hidden=false;if(!BR.length)box.innerHTML='';
   box.insertAdjacentHTML('afterbegin','<p class="mu" id="bwait">⏳ جارٍ قراءة '+files.length+' صورة…</p>');
-  const m=meta(cur()),a=cur().aoa,nl=S.sn?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
-  const p=PB+'أجب بـ JSON فقط: {"rows":[{"name":"...","score":12.5'+(nl?',"match":رقم_السطر_أو_null':'')+'}]}.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
+  const nl=S.sn?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
+  const p=PB+'الأعمدة المكتوبة لكل تلميذ بالترتيب الذي تظهر به على الورقة (من اليمين إلى اليسار): '+JSON.stringify(labs)+'. أجب بـ JSON فقط: {"rows":[{"name":"...","name_uncertain":false,"marks":['+labs.map(()=>'12.5').join(',')+'],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث uncertain أرقام (تبدأ من 0) لأعمدة marks غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
   const outs=await Promise.all(files.map(f=>fileB64(f).then(b=>gem(b,p)).then(o=>({rows:Array.isArray(o.rows)?o.rows:[]}),e=>({e}))));
-  const errs=outs.filter(o=>o.e).map(o=>o.e.message),pos=$('#bpos').checked;let base=BR.length;
-  outs.forEach(o=>(o.rows||[]).forEach(x=>{const i=BR.length,sc=parseScore(x.score);let r=null;
+  const errs=outs.filter(o=>o.e).map(o=>o.e.message),pos=$('#bpos').checked;
+  outs.forEach(o=>(o.rows||[]).forEach(x=>{const i=BR.length;let r=null;
     if(pos){if(i<m.rows.length)r=m.rows[i]}
     else{const mi=parseInt(x.match);if(nl&&mi>=1&&mi<=m.rows.length)r=m.rows[mi-1];else{const k=rank(x.name||'')[0];if(k&&k.s>=.5)r=k.r}}
-    BR.push({read:String(x.name??''),score:sc,r,on:r!=null&&sc!=null})}));
+    const mk=Array.isArray(x.marks)?x.marks:(x.score!=null?[x.score]:[]),un=Array.isArray(x.uncertain)?x.uncertain.map(Number):[];
+    const vals=cols.map((_,k)=>parseScore(mk[k]));
+    BR.push({read:String(x.name??''),vals,unc:cols.map((_,k)=>un.includes(k)||(mk[k]!=null&&vals[k]==null)),nameU:!!x.name_uncertain,r,on:r!=null&&vals.some(v=>v!=null)})}));
   $('#bwait')?.remove();
   if(errs.length)toast('⚠️ '+errs[0]);
   if(!BR.length){box.innerHTML='<p class="mu">لم يُقرأ أي سطر. '+esc(errs[0]||'')+'</p>';return}
   bulkDraw();
 }
 function bulkOpts(sel){const a=cur().aoa,m=meta(cur());return '<option value="">— لا أحد —</option>'+m.rows.map(r=>`<option value="${r}" ${r===sel?'selected':''}>${esc(nm(a,r))}</option>`).join('')}
-function bulkInfo(i){const x=BR[i],a=cur().aoa,e=document.getElementById('bo'+i),row=e&&e.closest('.bk');if(!e)return;
-  const old=x.r!=null?a[x.r][S.col]:'';const dup=x.r!=null&&BR.filter(y=>y.r===x.r&&y.on).length>1&&x.on;
-  e.innerHTML=esc(x.read||'—')+(x.r!=null&&old!==''&&old!=null?` <span style="color:var(--er)">(الحالية: ${esc(old)})</span>`:'')+(dup?' <b style="color:var(--er)">⚠️ مكرر</b>':'');
-  row.classList.toggle('w',x.score==null||x.r==null);
-  const ok=BR.filter(y=>y.on&&y.r!=null&&y.score!=null).length;$('#bsum').textContent='محدد للنقل: '+ok+' من '+BR.length}
+function bulkInfo(i){const x=BR[i],a=cur().aoa,e=document.getElementById('bo'+i);if(!e)return;const row=e.closest('.bk');
+  const olds=x.r==null?[]:BRC.map((c,k)=>({k,old:a[x.r][c]})).filter(o=>o.old!==''&&o.old!=null&&x.vals[o.k]!=null);
+  const dup=x.r!=null&&x.on&&BR.filter(y=>y.r===x.r&&y.on).length>1;
+  e.innerHTML=esc(x.read||'—')+(x.nameU?' ⚠️':'')+(olds.length?` <span style="color:var(--er)">(الحالية: ${olds.map(o=>esc(o.old)).join(' | ')})</span>`:'')+(dup?' <b style="color:var(--er)">⚠️ مكرر</b>':'');
+  row.classList.toggle('w',x.r==null||!x.vals.some(v=>v!=null));
+  const ok=BR.filter(y=>y.on&&y.r!=null&&y.vals.some(v=>v!=null)).length;$('#bsum').textContent='محدد للنقل: '+ok+' من '+BR.length}
 function bulkDraw(){
-  const box=$('#bres'),m=meta(cur());
-  box.innerHTML=`<p class="mu" id="bsum"></p><p class="mu" style="margin-top:0">في الجدول ${m.rows.length} تلميذ. الصفوف الملوّنة تحتاج مراجعة.</p>`+
-   BR.map((x,i)=>`<div class="bk"><input type="checkbox" data-c="${i}" ${x.on?'checked':''}><div style="flex:1;min-width:0"><div class="mu" id="bo${i}"></div><select data-s="${i}">${bulkOpts(x.r)}</select></div><input class="sc" data-n="${i}" inputmode="decimal" value="${x.score??''}" placeholder="نقطة"></div>`).join('')+
+  const box=$('#bres'),m=meta(cur()),ms=cur();
+  const lb=BRC.map(c=>String((m.cols.find(k=>k.i===c)||{}).label||''));
+  box.innerHTML=`<p class="mu" id="bsum"></p><p class="mu" style="margin-top:0">في الجدول ${m.rows.length} تلميذ. الصفوف الملوّنة بالأحمر تحتاج مراجعة، والحقول البرتقالية قراءتها غير مؤكدة.</p>`+
+   BR.map((x,i)=>`<div class="bk" style="align-items:flex-start"><input type="checkbox" data-c="${i}" ${x.on?'checked':''}><div style="flex:1;min-width:0"><div class="mu" id="bo${i}"></div><select data-s="${i}" class="${x.nameU?'needs':''}">${bulkOpts(x.r)}</select>
+     <div style="display:flex;gap:6px;margin-top:6px">${BRC.map((c,k)=>`<div class="bc"><small>${esc(lb[k])}</small><input data-n="${i}" data-k="${k}" inputmode="decimal" class="${x.unc[k]?'needs':''}" value="${x.vals[k]??''}"></div>`).join('')}</div></div></div>`).join('')+
    `<div class="row" style="margin-top:10px"><button onclick="bulkApply()">✅ نقل المحدد إلى الجدول</button><button class="s" onclick="bulkClear()">مسح</button><button class="s" onclick="undo()">↩️ تراجع</button></div>`;
   BR.forEach((_,i)=>bulkInfo(i));
 }
 $('#bres').addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(d.c!=null){BR[d.c].on=t.checked;bulkInfo(+d.c)}
-  else if(d.s!=null){const x=BR[d.s];x.r=t.value===''?null:+t.value;x.on=x.r!=null&&x.score!=null;t.closest('.bk').querySelector('[data-c]').checked=x.on;BR.forEach((_,i)=>bulkInfo(i))}
-  else if(d.n!=null){const x=BR[d.n],v=parseScore(t.value);if(t.value.trim()!==''&&v==null){toast('نقطة غير صالحة');t.value=x.score??'';return}x.score=v;x.on=x.r!=null&&v!=null;t.closest('.bk').querySelector('[data-c]').checked=x.on;bulkInfo(+d.n)}});
+  else if(d.s!=null){const x=BR[d.s];x.r=t.value===''?null:+t.value;x.nameU=false;t.classList.remove('needs');x.on=x.r!=null&&x.vals.some(v=>v!=null);t.closest('.bk').querySelector('[data-c]').checked=x.on;BR.forEach((_,i)=>bulkInfo(i))}
+  else if(d.n!=null){const x=BR[d.n],k=+d.k,v=parseScore(t.value);if(t.value.trim()!==''&&v==null){toast('نقطة غير صالحة');t.value=x.vals[k]??'';return}
+    x.vals[k]=v;x.unc[k]=false;t.classList.remove('needs');x.on=x.r!=null&&x.vals.some(y=>y!=null);t.closest('.bk').querySelector('[data-c]').checked=x.on;bulkInfo(+d.n)}});
 function bulkApply(){
-  const sel=BR.filter(x=>x.on&&x.r!=null&&x.score!=null);
+  const sel=BR.filter(x=>x.on&&x.r!=null&&x.vals.some(v=>v!=null));
   if(!sel.length)return toast('لا شيء محدد للنقل');
   if(new Set(sel.map(x=>x.r)).size<sel.length)return toast('⚠️ تلميذ مكرر بين الأسطر المحددة، عدّل الاختيار');
-  const b=Date.now();sel.forEach(x=>setCell(x.r,x.score,b));
+  const b=Date.now();let n=0;
+  sel.forEach(x=>BRC.forEach((c,k)=>{if(x.vals[k]!=null){setCell(x.r,x.vals[k],b,c);n++}}));
   renderProg();renderList();BR=[];
-  $('#bres').innerHTML=`<p>✔️ نُقلت <b>${sel.length}</b> نقطة إلى الجدول.</p><button class="s" onclick="undo();$('#bres').hidden=true">↩️ تراجع عن هذه الدفعة</button>`;
+  $('#bres').innerHTML=`<p>✔️ نُقلت <b>${n}</b> نقطة لـ <b>${sel.length}</b> تلميذ.</p><button class="s" onclick="undo();$('#bres').hidden=true">↩️ تراجع عن هذه الدفعة</button>`;
 }
 function bulkClear(){BR=[];$('#bres').hidden=true;$('#bres').innerHTML=''}
 $('#bf1').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
 $('#bf2').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
+
+/* ---------- Backup / restore / consent ---------- */
+function afterLoad(){fillModels();$('#keys').value=S.keys.join('\n');$('#sn').checked=!!S.sn;showCons();render()}
+function showCons(){const e=$('#cons');if(e)e.textContent=S.consent?'تمت الموافقة بتاريخ '+S.consent.slice(0,10):''}
+function backup(){
+  const d={app:'naqati',v:VER,at:new Date().toISOString(),data:{...S,keys:undefined,hist:[]}};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));
+  a.download='naqati-backup-'+d.at.slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('#bkf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());if(d.app!=='naqati'||!Array.isArray(d.data&&d.data.sheets))throw 0;
+    if(!confirm('سيستبدل ملفك الحالي ونقاطك بمحتوى النسخة. متابعة؟'))return;
+    const k=S.keys;Object.assign(S,d.data,{keys:k,hist:[],consent:S.consent,sn:S.sn});save();afterLoad();toast('تمت الاستعادة')}
+  catch(x){toast('ملف النسخة غير صالح')}};
+$('#sn').onchange=e=>{
+  if(e.target.checked){if(confirm('عند التفعيل تُرسل أسماء تلاميذ الفوج (الأسماء فقط) إلى Google مع كل صورة لتحسين المطابقة. هل توافق؟')){S.sn=true;S.consent=new Date().toISOString()}else e.target.checked=false}
+  else{S.sn=false;S.consent=null}
+  save();showCons()};
 
 /* ---------- Nav & init ---------- */
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
@@ -447,7 +536,7 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+b.dataset.v));
   b.dataset.v==='scan'?camOn():camOff();
 });
-$('#vb').textContent='v'+VER;$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;initFrame();setStep('n');render();
+$('#vb').textContent='v'+VER;showCons();idb.get().then(j=>{try{const o=j&&JSON.parse(j);if(o&&o.sheets&&o.sheets.length&&!S.sheets.length){const k=S.keys;Object.assign(S,o);if(!(S.keys||[]).length)S.keys=k;afterLoad();toast('تم استرجاع بياناتك من النسخة الداخلية')}}catch(e){}});$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;initFrame();setStep('n');render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
