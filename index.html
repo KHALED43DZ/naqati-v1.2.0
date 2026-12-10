@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.6.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.7.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -136,7 +136,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.6.0',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.7.0',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:'gemini-2.5-flash',fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -145,6 +145,12 @@ try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
 if(!/^[\w.-]+$/.test(S.model||''))S.model='gemini-2.5-flash';
 
 /* ---------- Sheet helpers ---------- */
+function lab(sh){
+  if(sh.lbl)return sh.lbl;
+  for(const r of sh.aoa.slice(0,15))for(const v of r){
+    const m=String(v??'').replace(/\s+/g,' ').match(/الفوج\s*التربوي\s*[:：]?\s*(.+?)\s*(?:ال)?مادة\s*[:：]/);
+    if(m&&m[1].trim())return sh.lbl=m[1].trim()}
+  return sh.lbl=sh.name}
 function isKnown(v,k){return String(v).trim().toLowerCase()===k}
 function cfgOf(sh){
   if(!sh.cfg){const a=sh.aoa;let hr=a.findIndex((r,i)=>i<20&&r.some(v=>isKnown(v,'nom'))),c;
@@ -184,7 +190,7 @@ $('#f').onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
 /* ---------- Render ---------- */
 function render(){
   $('#fn').textContent=S.fn?('📄 '+S.fn):'لم يُرفع ملف بعد.';
-  $('#sh').innerHTML=S.sheets.map((s,i)=>`<option value="${i}" ${i==S.si?'selected':''}>${esc(s.name)} (${meta(s).rows.length})</option>`).join('');
+  $('#sh').innerHTML=S.sheets.map((s,i)=>`<option value="${i}" ${i==S.si?'selected':''}>${esc(lab(s))} (${meta(s).rows.length})</option>`).join('');
   if(S.sheets.length){const m=meta(cur());
     $('#col').innerHTML=m.cols.map(c=>`<option value="${c.i}" ${c.i==S.col?'selected':''}>${esc(c.label)}</option>`).join('');}
   else $('#col').innerHTML='';
@@ -199,17 +205,17 @@ $('#col').onchange=e=>{S.col=+e.target.value;save();render()};
 function cfgChange(){const c=cfgOf(cur());c.hdr=Math.max(0,(+$('#c-h').value||1)-1);c.start=Math.max(0,(+$('#c-s').value||1)-1);c.n1=+$('#c-n1').value;c.n2=+$('#c-n2').value;
   if(!meta(cur()).cols.some(k=>k.i==S.col))S.col=defCol(cur());S.cur=null;save();render()}
 ['#c-h','#c-s','#c-n1','#c-n2'].forEach(s=>$(s).onchange=cfgChange);
-function bulkHead(){const e=$('#bh');if(!e)return;if(!S.sheets.length){e.textContent='ارفع ملفاً أولاً.';return}const c=meta(cur()).cols.find(k=>k.i==S.col);e.textContent='الهدف: '+cur().name+' — '+(c?c.label:'')}
+function bulkHead(){const e=$('#bh');if(!e)return;if(!S.sheets.length){e.textContent='ارفع ملفاً أولاً.';return}const c=meta(cur()).cols.find(k=>k.i==S.col);e.textContent='الهدف: '+lab(cur())+' — '+(c?c.label:'')}
 function renderProg(){bulkHead();
   if(!S.sheets.length){$('#prog').textContent='ارفع ملفاً أولاً من تبويب «الملف».';$('#pb').style.width=0;return}
   const m=meta(cur()),a=cur().aoa,n=m.rows.filter(r=>filled(a,r)).length;
-  $('#prog').textContent=`${cur().name} — ${n}/${m.rows.length} تلميذ`;
+  $('#prog').textContent=`${lab(cur())} — ${n}/${m.rows.length} تلميذ`;
   $('#pb').style.width=(m.rows.length?n/m.rows.length*100:0)+'%';
 }
 function renderList(){
   if(!S.sheets.length){$('#ls').innerHTML='';$('#lh').textContent='';return}
-  const m=meta(cur()),a=cur().aoa,lab=(m.cols.find(c=>c.i==S.col)||{}).label;
-  $('#lh').textContent=`${cur().name} — ${lab}. يمكنك تعديل أي نقطة يدوياً.`;
+  const m=meta(cur()),a=cur().aoa,lb=(m.cols.find(c=>c.i==S.col)||{}).label;
+  $('#lh').textContent=`${lab(cur())} — ${lb}. يمكنك تعديل أي نقطة يدوياً.`;
   $('#ls').innerHTML=m.rows.map(r=>`<div class="st ${filled(a,r)?'':'e'} ${S.cur===r?'cur':''}"><span>${esc(nm(a,r))}</span><input type="text" inputmode="decimal" value="${esc(a[r][S.col])}" data-r="${r}"></div>`).join('');
   document.querySelectorAll('#ls input').forEach(i=>i.onchange=()=>{const r=+i.dataset.r,v=parseScore(i.value);
     if(i.value.trim()!==''&&v==null){toast('نقطة غير صالحة');i.value=a[r][S.col];return}
