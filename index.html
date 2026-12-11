@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.10.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.11.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -136,6 +136,18 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <button class="s" onclick="testKeys()" style="width:100%">اختبار المفاتيح</button>
   </div>
   <div class="card">
+    <h3>✍️ خط اليد</h3>
+    <label>ملاحظات عن خطك (تُضاف إلى طلبات قراءة النقاط)</label>
+    <textarea id="hint" style="direction:rtl;font-family:inherit;font-size:14px;min-height:110px"></textarea>
+    <div class="row" style="margin-top:6px"><button class="s" onclick="hintReset()">استعادة النص الافتراضي</button></div>
+    <label style="margin-top:14px">معايرة الخط (الأدق): اطبع ورقة المعايرة، اكتب الأرقام 0–9 بخطك في خاناتها، صوّرها وارفعها هنا. تُرسل مع كل قراءة نقاط كمرجع لأشكال أرقامك.</label>
+    <div class="row"><button class="s" onclick="calibPDF()">📄 ورقة المعايرة (PDF)</button><button onclick="calf.click()">📷 رفع الصورة</button></div>
+    <input type="file" id="calf" accept="image/*" hidden>
+    <img id="calimg" style="display:none;max-width:100%;max-height:130px;margin-top:8px;border-radius:8px;border:1px solid var(--bd)">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" id="calon" style="width:auto"><span id="calst">لا توجد معايرة محفوظة.</span></label>
+    <button class="d" id="caldel" onclick="calibDel()" style="margin-top:6px" hidden>حذف المعايرة</button>
+  </div>
+  <div class="card">
     <h3>نسخة احتياطية</h3>
     <div class="row"><button class="s" onclick="backup()">⬇️ تصدير نسخة</button><button class="s" onclick="bkf.click()">⬆️ استعادة نسخة</button></div>
     <input type="file" id="bkf" accept=".json,application/json" hidden>
@@ -154,7 +166,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.10.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.11.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -270,11 +282,15 @@ function cls(st,msg,i,model){
   if(st===429||/quota|rate limit|exhausted/.test(l))return{m:'المفتاح '+(i+1)+' بلغ حد الاستخدام، جرّب لاحقاً'};
   return{m:'خطأ '+st+(msg?': '+String(msg).slice(0,120):'')};
 }
-async function gemTry(b64,p,model,mime){
+const DH='ملاحظة عن خط هذا المعلم: الرقم 5 عنده قد يُكتب على شكل علامة صح (✓) أو حرف V صغير بخطاف أو حلقة تشبه الرقم العربي ٥، وهو ليس 7 ولا 2. فإذا ظهر شكل كهذا فاقرأه 5 وضع uncertain=true ليراجعه المعلم. وفي خانة الجزء العشري يكثر أن يكون هذا الشكل هو 5.';
+const CALP='الصورة الأولى مرجع لخط يد المعلم: أسطر فيها الأرقام من 0 إلى 9 بخط يده داخل خانات، والرقم المطبوع تحت كل خانة. تعلّم منها شكل كل رقم عنده (خاصة 5 و7 و2 و1)، ثم اقرأ الصورة التالية معتمداً على هذه الأشكال.';
+let CALIB='';try{CALIB=localStorage.getItem('naqati_calib')||''}catch(e){}
+const hint=()=>{const t=(S.hint??DH).trim();return t?' '+t+' ':''};
+async function gemTry(b64,p,model,mime,uc){
   const think=/2\.5-flash(?!-lite)/.test(model)?{thinkingBudget:0}:/gemini-3/.test(model)?{thinkingLevel:'minimal'}:null;
   const call=(k,t)=>fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',
     headers:{'Content-Type':'application/json','x-goog-api-key':k},
-    body:JSON.stringify({contents:[{parts:[{text:p},{inline_data:{mime_type:mime||'image/jpeg',data:b64}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',...(t?{thinkingConfig:t}:{})}})});
+    body:JSON.stringify({contents:[{parts:[{text:p},...(uc&&CALIB&&S.calibOn!==false?[{text:CALP},{inline_data:{mime_type:'image/jpeg',data:CALIB}},{text:'الصورة المطلوب قراءتها:'}]:[]),{inline_data:{mime_type:mime||'image/jpeg',data:b64}}]}],generationConfig:{temperature:0,responseMimeType:'application/json',...(t?{thinkingConfig:t}:{})}})});
   let err=new Error('لا توجد مفاتيح');
   for(let n=0;n<S.keys.length;n++){const idx=(kp+n)%S.keys.length,key=S.keys[idx];
     try{
@@ -290,13 +306,13 @@ async function gemTry(b64,p,model,mime){
   }
   return{err};
 }
-async function gem(b64,p,mime){
+async function gem(b64,p,mime,uc){
   if(!S.keys.length)throw new Error('أضف مفتاح Gemini في الإعدادات');
   let model=S.model,last;const tried=new Set();
   if(!okModel(model))model=DEF;
   for(;;){
     tried.add(model);
-    const r=await gemTry(b64,p,model,mime);
+    const r=await gemTry(b64,p,model,mime,uc);
     if(r.data){if(model!==S.model){S.model=model;save();fillModels();toast('تم التحويل تلقائياً إلى النموذج: '+model)}return r.data}
     last=r.err;if(!r.noModel)break;
     if(!(S.models||[]).length)await fetchModels(true);
@@ -370,11 +386,11 @@ document.addEventListener('keydown',e=>{
 /* ---------- Capture flow: name then score, requests run in parallel ---------- */
 function ask(k,b){
   let p;
-  if(k==='s')p=PS;
+  if(k==='s')p=PS+hint();
   else if(S.sn){const m=meta(cur()),nl=m.rows.map((r,i)=>(i+1)+'. '+nm(cur().aoa,r));
     p=PN+' أجب بـ JSON فقط: {"name":"...","uncertain":false,"match":رقم_السطر_أو_null}.\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لما كُتب (حتى لو كان الخط رديئاً)، أو null إن لم يوجد.'}
   else p=PN+' أجب بـ JSON فقط: {"name":"...","uncertain":false}.';
-  return gem(b,p).then(r=>({r}),e=>({e}));
+  return gem(b,p,undefined,k==='s').then(r=>({r}),e=>({e}));
 }
 function take(c){
   if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
@@ -483,8 +499,8 @@ async function bulkRun(files){
   box.insertAdjacentHTML('afterbegin','<p class="mu" id="bwait">⏳ جارٍ قراءة '+files.length+' صورة… <span id="bt">0</span> ث</p>');
   const t0=Date.now(),iv=setInterval(()=>{const e=$('#bt');if(e)e.textContent=Math.round((Date.now()-t0)/1000)},1000);
   const pr=$('#bprint').checked,nl=(!pr&&S.sn)?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
-  const p=(pr?PP:PB)+'الأعمدة المطلوبة في جدول المعلم (مرقمة): '+labs.map((l,k)=>k+': '+l).join(' | ')+'. اقرأ عناوين الأعمدة المطبوعة في أعلى الصفحة وطابق كل عنوان مع أحد الأعمدة المطلوبة حسب المعنى (مثلاً «الفرض» ↔ معدل الفروض، «م.م المستمر» ↔ التقييم المستمر، «الامتحان» ↔ الاختبار) ولا تعتمد على ترتيب الأعمدة. تجاهل أي عمود لا يقابل عموداً مطلوباً. أجب بـ JSON فقط: {'+(pr?'"section":"رمز_القسم",':'')+'"columns":[{"printed":"العنوان كما هو مطبوع","target":0}],"rows":[{"n":1,'+(pr?'':'"name":"...","name_uncertain":false,')+'"marks":[12.5],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث marks مرتبة بنفس ترتيب columns (قيمة واحدة لكل عمود مطابق)، وuncertain أرقام (تبدأ من 0) للقيم غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
-  const outs=await Promise.all(files.map(f=>fileB64(f,S.orig).then(x=>gem(x.b,p,x.mime)).then(o=>({o}),e=>({e}))));
+  const p=(pr?PP:PB)+hint()+'الأعمدة المطلوبة في جدول المعلم (مرقمة): '+labs.map((l,k)=>k+': '+l).join(' | ')+'. اقرأ عناوين الأعمدة المطبوعة في أعلى الصفحة وطابق كل عنوان مع أحد الأعمدة المطلوبة حسب المعنى (مثلاً «الفرض» ↔ معدل الفروض، «م.م المستمر» ↔ التقييم المستمر، «الامتحان» ↔ الاختبار) ولا تعتمد على ترتيب الأعمدة. تجاهل أي عمود لا يقابل عموداً مطلوباً. أجب بـ JSON فقط: {'+(pr?'"section":"رمز_القسم",':'')+'"columns":[{"printed":"العنوان كما هو مطبوع","target":0}],"rows":[{"n":1,'+(pr?'':'"name":"...","name_uncertain":false,')+'"marks":[12.5],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث marks مرتبة بنفس ترتيب columns (قيمة واحدة لكل عمود مطابق)، وuncertain أرقام (تبدأ من 0) للقيم غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
+  const outs=await Promise.all(files.map(f=>fileB64(f,S.orig).then(x=>gem(x.b,p,x.mime,true)).then(o=>({o}),e=>({e}))));
   clearInterval(iv);
   const errs=outs.filter(z=>z.e).map(z=>z.e.message),pos=$('#bpos').checked;
   if(pr){const secs=[...new Set(outs.map(z=>z.o&&z.o.section).filter(Boolean).map(s=>String(s).replace(/\s+/g,'')))];
@@ -548,14 +564,13 @@ $('#borig').checked=!!S.orig;$('#borig').onchange=e=>{S.orig=e.target.checked;sa
 /* ---------- Printable marking sheets (PDF) ---------- */
 const PP='الصورة ورقة تنقيط مطبوعة من التطبيق: أعلاها اسم القسم وفي أسفلها نص «رمز القسم: …» ثم رقم الصفحة. الجدول فيه عمود N° (رقم السطر المطبوع) ثم الاسم ثم أعمدة نقاط مكتوبة بخط اليد. بعض الأعمدة تتكون من خانتين تفصل بينهما خانة فاصلة مطبوعة: الأولى (يسار) الجزء الصحيح والثانية (يمين) الجزء العشري، فاجمعهما في قيمة واحدة (مثل 14 , 5 ← 14.5 و12 , 25 ← 12.25 و9 , 05 ← 9.05)؛ أما الأعمدة الأخرى ففيها خانة واحدة. اقرأ كل سطر بالترتيب دون تخطي أي سطر (الخانات الفارغة null). اكتب في الحقل n الرقم المطبوع في عمود N° ولا تقرأ الأسماء. النقاط من 20. لا تخمّن: ما لم يتضح اجعله null. ';
 const PW=1654,PH=2339,FONT='"Segoe UI",Tahoma,"Noto Naskh Arabic","Noto Sans Arabic","DejaVu Sans",Arial,sans-serif';
-const RANKC=l=>/فرض|فروض/.test(l)?0:/مستمر|تقييم|تقويم/.test(l)?1:/اختبار|امتحان/.test(l)?2:3;
 const isGradeCol=l=>/\/\s*20|فرض|فروض|اختبار|امتحان|تقييم|تقويم|مستمر/.test(l);
 const defComma=l=>/فرض|فروض|اختبار|امتحان/.test(l)&&!/مستمر|تقييم|تقويم/.test(l);
 const secList=()=>S.sheets.map((s,i)=>i).filter(i=>meta(S.sheets[i]).rows.length);
 function pdfInit(){
   const m=meta(cur()),P=S.pdf=S.pdf||{},ok=new Set(m.cols.map(c=>c.i));
-  if(!Array.isArray(P.cols)||!P.cols.some(i=>ok.has(i))){
-    P.cols=m.cols.filter(c=>isGradeCol(String(c.label))).sort((a,b)=>RANKC(String(a.label))-RANKC(String(b.label))||a.i-b.i).map(c=>c.i);
+  if(P.v!==2||!Array.isArray(P.cols)||!P.cols.some(i=>ok.has(i))){
+    P.v=2;P.cols=m.cols.filter(c=>isGradeCol(String(c.label))).map(c=>c.i);
     if(!P.cols.length)P.cols=[S.col];
     P.comma={};m.cols.forEach(c=>{P.comma[c.i]=defComma(String(c.label))})}
   P.cols=P.cols.filter(i=>ok.has(i));P.comma=P.comma||{};
@@ -669,8 +684,39 @@ async function makePDF(){
   }catch(e){st.textContent='تعذر إنشاء الملف: '+e.message}
 }
 
+/* ---------- Handwriting hint & calibration ---------- */
+function calUI(){
+  const i=$('#calimg');$('#calon').checked=S.calibOn!==false;$('#calon').disabled=!CALIB;
+  $('#calst').textContent=CALIB?'استعمال صورة المعايرة مع القراءة ('+Math.round(CALIB.length*.75/1024)+' ك.ب)':'لا توجد معايرة محفوظة.';
+  i.style.display=CALIB?'block':'none';if(CALIB)i.src='data:image/jpeg;base64,'+CALIB;$('#caldel').hidden=!CALIB}
+function hintReset(){S.hint=undefined;$('#hint').value=DH;save();toast('أُعيد النص الافتراضي')}
+$('#hint').onchange=e=>{S.hint=e.target.value;save()};
+$('#calon').onchange=e=>{S.calibOn=e.target.checked;save()};
+function calibDel(){CALIB='';try{localStorage.removeItem('naqati_calib')}catch(e){}calUI();toast('حُذفت المعايرة')}
+$('#calf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const im=new Image();
+  im.onload=()=>{let b='';for(const side of [1600,1200,900]){const mw=im.width*Math.min(1,side/Math.max(im.width,im.height));
+      b=crop(im,{x:0,y:0,w:1,h:1},mw).toDataURL('image/jpeg',.85).split(',')[1];if(b.length<700000)break}
+    URL.revokeObjectURL(im.src);CALIB=b;
+    try{localStorage.setItem('naqati_calib',b)}catch(x){CALIB='';return toast('تعذر حفظ صورة المعايرة (المساحة ممتلئة)')}
+    S.calibOn=true;save();calUI();toast('✔️ حُفظت صورة المعايرة')};
+  im.onerror=()=>toast('تعذر فتح الصورة');im.src=URL.createObjectURL(f)};
+async function calibPDF(){
+  const c=document.createElement('canvas');c.width=PW;c.height=PH;const x=c.getContext('2d'),M=80;
+  x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.direction='rtl';x.textBaseline='middle';x.fillStyle='#111';x.textAlign='right';
+  x.font='bold 58px '+FONT;x.fillText('ورقة معايرة خط اليد',PW-M,110);
+  x.font='28px '+FONT;x.fillStyle='#444';
+  ['اكتب في كل خانة الرقم المطبوع تحتها بخط يدك المعتاد تماماً، كما تكتب النقاط على الأوراق.','اكتب الرقم 5 بالشكل الذي تكتبه به، وكذلك 7 و2 و1، وكرّر الأسطر الأربعة.','ثم صوّر الورقة كاملة ومستقيمة وارفعها من الإعدادات ← خط اليد.'].forEach((t,i)=>x.fillText(t,PW-M,200+i*46));
+  const bw=(PW-2*M)/10,bs=Math.floor(bw-26);
+  for(let r=0;r<4;r++){const y=420+r*340;
+    for(let d=0;d<10;d++){const bx=M+d*bw+13;
+      x.lineWidth=4;x.strokeStyle='#111';x.fillStyle='#fff';x.fillRect(bx,y,bs,bs+20);x.strokeRect(bx,y,bs,bs+20);
+      x.fillStyle='#111';x.textAlign='center';x.font='bold 44px '+FONT;x.fillText(String(d),bx+bs/2,y+bs+75)}}
+  x.textAlign='right';x.font='24px '+FONT;x.fillStyle='#444';x.fillText('نقاطي — ورقة معايرة',PW-M,PH-60);
+  const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92)),a=document.createElement('a');
+  a.href=URL.createObjectURL(pdfBlob([new Uint8Array(await b.arrayBuffer())]));a.download='naqati-calibration.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),8000)}
+
 /* ---------- Backup / restore / consent ---------- */
-function afterLoad(){fillModels();$('#keys').value=S.keys.join('\n');$('#sn').checked=!!S.sn;showCons();render()}
+function afterLoad(){$('#hint').value=S.hint??DH;calUI();fillModels();$('#keys').value=S.keys.join('\n');$('#sn').checked=!!S.sn;showCons();render()}
 function showCons(){const e=$('#cons');if(e)e.textContent=S.consent?'تمت الموافقة بتاريخ '+S.consent.slice(0,10):''}
 function backup(){
   const d={app:'naqati',v:VER,at:new Date().toISOString(),data:{...S,keys:undefined,hist:[]}};
@@ -692,7 +738,7 @@ document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+b.dataset.v));
   b.dataset.v==='scan'?camOn():camOff();
 });
-$('#vb').textContent='v'+VER;showCons();idb.get().then(j=>{try{const o=j&&JSON.parse(j);if(o&&o.sheets&&o.sheets.length&&!S.sheets.length){const k=S.keys;Object.assign(S,o);if(!(S.keys||[]).length)S.keys=k;afterLoad();toast('تم استرجاع بياناتك من النسخة الداخلية')}}catch(e){}});$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;initFrame();setStep('n');render();
+$('#vb').textContent='v'+VER;$('#hint').value=S.hint??DH;calUI();showCons();idb.get().then(j=>{try{const o=j&&JSON.parse(j);if(o&&o.sheets&&o.sheets.length&&!S.sheets.length){const k=S.keys;Object.assign(S,o);if(!(S.keys||[]).length)S.keys=k;afterLoad();toast('تم استرجاع بياناتك من النسخة الداخلية')}}catch(e){}});$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;initFrame();setStep('n');render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
