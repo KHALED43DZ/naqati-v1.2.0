@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.9.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.10.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -76,6 +76,11 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <label>عمود الاسم (أو اللقب)</label><select id="c-n1"></select>
     <label>عمود ثانٍ للاسم (اختياري)</label><select id="c-n2"></select>
   </div>
+  <div class="card" id="pdfc">
+    <h3>🖨️ أوراق التنقيط للطباعة (PDF)</h3>
+    <p class="mu">اطبع الأوراق واملأها بدل الدفتر ثم صوّرها: أسماء واضحة وخانات كبيرة تسهّل القراءة وتجعل المطابقة بالرقم دقيقة.</p>
+    <div id="pdfbox"></div>
+  </div>
   <div class="card">
     <h3>تصدير</h3>
     <div class="row"><button onclick="exp('biff8','xls')">⬇️ حفظ .xls</button><button class="s" onclick="exp('xlsx','xlsx')">⬇️ حفظ .xlsx</button></div>
@@ -106,8 +111,9 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <input type="file" id="bf2" accept="image/*" multiple hidden>
     <div class="row"><button onclick="bf1.click()">📷 تصوير صفحة</button><button class="s" onclick="bf2.click()">🖼️ من المعرض</button></div>
     <label>الأعمدة التي تريد ملأها (اضغط لتحديدها). يقرأ Gemini عناوين أعمدة الورقة ويطابقها معها دون الاعتماد على الترتيب.</label><div id="bcols"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bprint" style="width:auto;margin-top:6px"><span><b>ورقة مطبوعة من التطبيق</b> (الأدق): مطابقة بالرقم، وقراءة القسم تلقائياً من تذييل الصفحة، دون الحاجة لأسماء.</span></label>
     <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="borig" style="width:auto;margin-top:6px"><span>إرسال الصورة الأصلية (أدق قليلاً وأبطأ). الافتراضي: تصغيرها إلى 2200 بكسل مع بقاء الألوان كما هي.</span></label>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>مطابقة التلاميذ بالموضع (رقم السطر N° أو الترتيب) بدل الاسم — أدق مع الخط الرديء، بشرط أن يطابق ترتيب القائمة ترتيب الجدول</span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>للأوراق غير المطبوعة: مطابقة التلاميذ بالموضع (رقم السطر N° أو الترتيب) بدل الاسم — أدق مع الخط الرديء، بشرط أن يطابق ترتيب القائمة ترتيب الجدول</span></label>
     <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. تُرسل الصورة بألوانها دون أي معالجة. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
   </div>
   <div class="card" id="bres" hidden></div>
@@ -148,7 +154,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.9.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.10.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -215,7 +221,7 @@ function render(){
   if(S.sheets.length){const c=cfgOf(cur()),a=cur().aoa,h=a[c.hdr]||[],w=Math.max(h.length,...a.slice(0,40).map(r=>r.length));
     const op=(sel,none)=>(none?`<option value="-1" ${sel<0?'selected':''}>— بدون —</option>`:'')+Array.from({length:w},(_,i)=>`<option value="${i}" ${i==sel?'selected':''}>${esc(String(h[i]||'').trim()||'عمود '+(i+1))}</option>`).join('');
     $('#c-h').value=c.hdr+1;$('#c-s').value=c.start+1;$('#c-n1').innerHTML=op(c.n1,0);$('#c-n2').innerHTML=op(c.n2,1)}
-  renderProg();renderList();
+  renderProg();renderList();pdfUI();
 }
 $('#sh').onchange=e=>{S.si=+e.target.value;if(!meta(cur()).cols.some(c=>c.i==S.col))S.col=defCol(cur());S.cur=null;save();render()};
 $('#col').onchange=e=>{S.col=+e.target.value;save();render()};
@@ -470,26 +476,31 @@ function hdrIndex(printed,t){
   return k}
 async function bulkRun(files){
   if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
-  const m=meta(cur()),a=cur().aoa;
+  let m=meta(cur()),a=cur().aoa;
   const cands=[...(S.bc||[S.col])].sort((x,y)=>x-y);
   const labs=cands.map(c=>String((m.cols.find(k=>k.i===c)||{}).label||'عمود'));
   const box=$('#bres');box.hidden=false;if(!BR.length)box.innerHTML='';
   box.insertAdjacentHTML('afterbegin','<p class="mu" id="bwait">⏳ جارٍ قراءة '+files.length+' صورة… <span id="bt">0</span> ث</p>');
   const t0=Date.now(),iv=setInterval(()=>{const e=$('#bt');if(e)e.textContent=Math.round((Date.now()-t0)/1000)},1000);
-  const nl=S.sn?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
-  const p=PB+'الأعمدة المطلوبة في جدول المعلم (مرقمة): '+labs.map((l,k)=>k+': '+l).join(' | ')+'. اقرأ عناوين الأعمدة المطبوعة في أعلى الصفحة وطابق كل عنوان مع أحد الأعمدة المطلوبة حسب المعنى (مثلاً «الفرض» ↔ معدل الفروض، «م.م المستمر» ↔ التقييم المستمر، «الامتحان» ↔ الاختبار) ولا تعتمد على ترتيب الأعمدة. تجاهل أي عمود لا يقابل عموداً مطلوباً. أجب بـ JSON فقط: {"columns":[{"printed":"العنوان كما هو مطبوع","target":0}],"rows":[{"n":1,"name":"...","name_uncertain":false,"marks":[12.5],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث marks مرتبة بنفس ترتيب columns (قيمة واحدة لكل عمود مطابق)، وuncertain أرقام (تبدأ من 0) للقيم غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
+  const pr=$('#bprint').checked,nl=(!pr&&S.sn)?m.rows.map((r,i)=>(i+1)+'. '+nm(a,r)):null;
+  const p=(pr?PP:PB)+'الأعمدة المطلوبة في جدول المعلم (مرقمة): '+labs.map((l,k)=>k+': '+l).join(' | ')+'. اقرأ عناوين الأعمدة المطبوعة في أعلى الصفحة وطابق كل عنوان مع أحد الأعمدة المطلوبة حسب المعنى (مثلاً «الفرض» ↔ معدل الفروض، «م.م المستمر» ↔ التقييم المستمر، «الامتحان» ↔ الاختبار) ولا تعتمد على ترتيب الأعمدة. تجاهل أي عمود لا يقابل عموداً مطلوباً. أجب بـ JSON فقط: {'+(pr?'"section":"رمز_القسم",':'')+'"columns":[{"printed":"العنوان كما هو مطبوع","target":0}],"rows":[{"n":1,'+(pr?'':'"name":"...","name_uncertain":false,')+'"marks":[12.5],"uncertain":[]'+(nl?',"match":رقم_السطر_أو_null':'')+'}]} حيث marks مرتبة بنفس ترتيب columns (قيمة واحدة لكل عمود مطابق)، وuncertain أرقام (تبدأ من 0) للقيم غير المؤكدة.'+(nl?'\nقائمة تلاميذ الفوج:\n'+nl.join('\n')+'\nضع في match رقم أقرب اسم في القائمة لكل سطر، أو null.':'');
   const outs=await Promise.all(files.map(f=>fileB64(f,S.orig).then(x=>gem(x.b,p,x.mime)).then(o=>({o}),e=>({e}))));
   clearInterval(iv);
   const errs=outs.filter(z=>z.e).map(z=>z.e.message),pos=$('#bpos').checked;
+  if(pr){const secs=[...new Set(outs.map(z=>z.o&&z.o.section).filter(Boolean).map(s=>String(s).replace(/\s+/g,'')))];
+    if(secs.length>1){toast('⚠️ الصور تخص أقساماً مختلفة، صوّر كل قسم على حدة');$('#bwait')?.remove();return}
+    if(secs.length===1){const idx=S.sheets.findIndex(s=>String(s.name).replace(/\s+/g,'')===secs[0]);
+      if(idx>=0&&idx!==S.si){S.si=idx;S.cur=null;BR=[];BRH=[];save();render();m=meta(cur());a=cur().aoa;toast('تم اختيار القسم تلقائياً: '+lab(cur()))}}}
   outs.forEach(z=>{if(!z.o)return;const o=z.o,cm=(Array.isArray(o.columns)?o.columns:[]).map(c=>{const ti=parseInt(c.target);return hdrIndex(c.printed,ti>=0&&ti<cands.length?cands[ti]:null)});
     (Array.isArray(o.rows)?o.rows:[]).forEach(x=>{
-      const nn=parseInt(x.n),i=(pos&&files.length===1&&nn>=1&&nn<=m.rows.length)?nn-1:BR.length;let r=null;
-      if(pos){if(i<m.rows.length)r=m.rows[i]}
+      const nn=parseInt(x.n),i=((pr||pos&&files.length===1)&&nn>=1&&nn<=m.rows.length)?nn-1:BR.length;let r=null;
+      if(pr){r=(nn>=1&&nn<=m.rows.length)?m.rows[nn-1]:null}
+      else if(pos){if(i<m.rows.length)r=m.rows[i]}
       else{const mi=parseInt(x.match);if(nl&&mi>=1&&mi<=m.rows.length)r=m.rows[mi-1];else{const k=rank(x.name||'')[0];if(k&&k.s>=.5)r=k.r}}
       const mk=Array.isArray(x.marks)?x.marks:[],un=Array.isArray(x.uncertain)?x.uncertain.map(Number):[];
       const vals=BRH.map(()=>null),unc=BRH.map(()=>false);
       mk.forEach((v,j)=>{const k=cm[j];if(k==null)return;vals[k]=parseScore(v);unc[k]=un.includes(j)||(v!=null&&vals[k]==null)});
-      const row={read:String(x.name??''),vals,unc,nameU:!!x.name_uncertain,r,on:false};row.on=r!=null&&hasV(row);BR.push(row)})});
+      const row={read:(pr&&r!=null)?nm(a,r):String(x.name??''),vals,unc,nameU:!!x.name_uncertain,r,on:false};row.on=r!=null&&hasV(row);BR.push(row)})});
   $('#bwait')?.remove();
   if(errs.length)toast('⚠️ '+errs[0]);
   if(!BR.length){box.innerHTML='<p class="mu">لم يُقرأ أي سطر. '+esc(errs[0]||'')+'</p>';return}
@@ -531,7 +542,132 @@ function bulkApply(){
 function bulkClear(){BR=[];BRH=[];$('#bres').hidden=true;$('#bres').innerHTML=''}
 $('#bf1').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
 $('#bf2').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
+$('#bprint').checked=S.pr!==false;$('#bprint').onchange=e=>{S.pr=e.target.checked;save()};
 $('#borig').checked=!!S.orig;$('#borig').onchange=e=>{S.orig=e.target.checked;save()};
+
+/* ---------- Printable marking sheets (PDF) ---------- */
+const PP='الصورة ورقة تنقيط مطبوعة من التطبيق: أعلاها اسم القسم وفي أسفلها نص «رمز القسم: …» ثم رقم الصفحة. الجدول فيه عمود N° (رقم السطر المطبوع) ثم الاسم ثم أعمدة نقاط مكتوبة بخط اليد. بعض الأعمدة تتكون من خانتين تفصل بينهما خانة فاصلة مطبوعة: الأولى (يسار) الجزء الصحيح والثانية (يمين) الجزء العشري، فاجمعهما في قيمة واحدة (مثل 14 , 5 ← 14.5 و12 , 25 ← 12.25 و9 , 05 ← 9.05)؛ أما الأعمدة الأخرى ففيها خانة واحدة. اقرأ كل سطر بالترتيب دون تخطي أي سطر (الخانات الفارغة null). اكتب في الحقل n الرقم المطبوع في عمود N° ولا تقرأ الأسماء. النقاط من 20. لا تخمّن: ما لم يتضح اجعله null. ';
+const PW=1654,PH=2339,FONT='"Segoe UI",Tahoma,"Noto Naskh Arabic","Noto Sans Arabic","DejaVu Sans",Arial,sans-serif';
+const RANKC=l=>/فرض|فروض/.test(l)?0:/مستمر|تقييم|تقويم/.test(l)?1:/اختبار|امتحان/.test(l)?2:3;
+const isGradeCol=l=>/\/\s*20|فرض|فروض|اختبار|امتحان|تقييم|تقويم|مستمر/.test(l);
+const defComma=l=>/فرض|فروض|اختبار|امتحان/.test(l)&&!/مستمر|تقييم|تقويم/.test(l);
+const secList=()=>S.sheets.map((s,i)=>i).filter(i=>meta(S.sheets[i]).rows.length);
+function pdfInit(){
+  const m=meta(cur()),P=S.pdf=S.pdf||{},ok=new Set(m.cols.map(c=>c.i));
+  if(!Array.isArray(P.cols)||!P.cols.some(i=>ok.has(i))){
+    P.cols=m.cols.filter(c=>isGradeCol(String(c.label))).sort((a,b)=>RANKC(String(a.label))-RANKC(String(b.label))||a.i-b.i).map(c=>c.i);
+    if(!P.cols.length)P.cols=[S.col];
+    P.comma={};m.cols.forEach(c=>{P.comma[c.i]=defComma(String(c.label))})}
+  P.cols=P.cols.filter(i=>ok.has(i));P.comma=P.comma||{};
+  const all=secList();P.sec=P.secSet?(P.sec||[]).filter(i=>all.includes(i)):all;
+}
+function pdfUI(){
+  const e=$('#pdfbox');if(!e)return;
+  if(!S.sheets.length){e.innerHTML='<p class="mu">ارفع ملفاً أولاً.</p>';return}
+  pdfInit();const P=S.pdf,m=meta(cur()),lbl=i=>String((m.cols.find(c=>c.i===i)||{}).label||'').replace(/\s*\/\s*20/,'');
+  e.innerHTML=`<label>الأقسام (اضغط للتحديد)</label><div>${secList().map(i=>`<span class="chip ${P.sec.includes(i)?'on':''}" data-ps="${i}">${esc(lab(S.sheets[i]))} (${meta(S.sheets[i]).rows.length})</span>`).join('')}</div>
+  <div class="row" style="margin-top:4px"><button class="s" onclick="pdfAll(1)">تحديد الكل</button><button class="s" onclick="pdfAll(0)">إلغاء الكل</button></div>
+  <label>أعمدة النقاط — اضغطها بترتيبها على الورقة من اليمين إلى اليسار</label><div>${m.cols.map(c=>{const k=P.cols.indexOf(c.i);return `<span class="chip ${k>=0?'on':''}" data-pc="${c.i}">${k>=0?(k+1)+' · ':''}${esc(String(c.label).replace(/\s*\/\s*20/,''))}</span>`}).join('')}</div>
+  <label>خانة الفاصلة العشرية (للأعمدة المحددة، اضغط لتفعيلها)</label><div>${P.cols.map(i=>`<span class="chip ${P.comma[i]?'on':''}" data-pm="${i}">${P.comma[i]?'✓ ':''}${esc(lbl(i))}</span>`).join('')}</div>
+  <button onclick="makePDF()" style="width:100%;margin-top:10px">📄 إنشاء وتحميل PDF</button><p class="mu" id="pst"></p>`;
+}
+$('#pdfbox').addEventListener('click',e=>{const t=e.target.closest('[data-ps],[data-pc],[data-pm]');if(!t)return;
+  const P=S.pdf,d=t.dataset;
+  if(d.ps!=null){const i=+d.ps,k=P.sec.indexOf(i);k>=0?P.sec.splice(k,1):P.sec.push(i);P.secSet=true}
+  else if(d.pc!=null){const i=+d.pc,k=P.cols.indexOf(i);if(k>=0){if(P.cols.length>1)P.cols.splice(k,1)}else P.cols.push(i)}
+  else{const i=+d.pm;P.comma[i]=!P.comma[i]}
+  save();pdfUI()});
+function pdfAll(v){S.pdf.sec=v?secList():[];S.pdf.secSet=true;save();pdfUI()}
+function fitText(x,t,maxW,size,min,bold){let s=size;for(;s>min;s-=2){x.font=(bold?'bold ':'')+s+'px '+FONT;if(x.measureText(t).width<=maxW)break}x.font=(bold?'bold ':'')+s+'px '+FONT}
+function wrapT(x,t,maxW,maxL){const w=t.split(/\s+/),L=[];let c='';for(const k of w){const n=c?c+' '+k:k;if(x.measureText(n).width>maxW&&c){L.push(c);c=k}else c=n}if(c)L.push(c);return L.slice(0,maxL)}
+function drawTable(x,x0,y0,tw,rows,cols,rowH,full){
+  const numW=full?80:58,nc=cols.length,right=x0+tw,hdrH=full?120:104;
+  const wts=cols.map(c=>c.comma?1.5:1),Wt=wts.reduce((a,b)=>a+b,0);
+  const unit=Math.max(70,Math.min(full?240:150,Math.floor((tw-numW-(full?340:240))/Wt)));
+  const mws=wts.map(w=>Math.round(unit*w)),nameW=tw-numW-mws.reduce((a,b)=>a+b,0),H=hdrH+rows.length*rowH;
+  let acc=right-numW-nameW;cols.forEach((c,k)=>{c.w=mws[k];c.x=acc-c.w;acc=c.x});
+  x.fillStyle='#e6edf0';x.fillRect(x0,y0,tw,hdrH);
+  x.fillStyle='#f4f7f8';rows.forEach((r,i)=>{if(i%2)x.fillRect(x0,y0+hdrH+i*rowH,tw,rowH)});
+  x.strokeStyle='#111';x.lineWidth=2;x.beginPath();
+  for(let i=0;i<=rows.length;i++){const y=y0+hdrH+i*rowH;x.moveTo(x0,y);x.lineTo(x0+tw,y)}
+  const vx=[right-numW,right-numW-nameW];cols.forEach(c=>vx.push(c.x));
+  vx.forEach(v=>{x.moveTo(v,y0);x.lineTo(v,y0+H)});x.stroke();
+  x.lineWidth=4;x.strokeRect(x0,y0,tw,H);
+  x.fillStyle='#111';x.textBaseline='middle';x.direction='rtl';x.textAlign='center';
+  x.font='bold '+(full?30:24)+'px '+FONT;x.fillText('N°',right-numW/2,y0+hdrH/2);x.fillText('الاسم واللقب',right-numW-nameW/2,y0+hdrH/2);
+  cols.forEach(c=>{const cl=c.x;
+    x.font='bold '+(full?26:21)+'px '+FONT;const L=wrapT(x,c.label,c.w-12,3),lh=full?31:25;
+    L.forEach((t,j)=>x.fillText(t,cl+c.w/2,y0+hdrH/2+(j-(L.length-1)/2)*lh))});
+  rows.forEach((r,i)=>{const y=y0+hdrH+i*rowH;
+    x.fillStyle='#111';x.textAlign='center';x.font='bold '+(full?30:24)+'px '+FONT;x.fillText(String(r.n),right-numW/2,y+rowH/2);
+    x.textAlign='right';fitText(x,r.name,nameW-24,full?34:28,16,false);x.fillText(r.name,right-numW-12,y+rowH/2);
+    cols.forEach(c=>{const bx=c.x+9,bw=c.w-18,by=y+8,bh=rowH-16;
+      x.lineWidth=3;x.strokeStyle='#111';x.fillStyle='#fff';
+      if(!c.comma){x.fillRect(bx,by,bw,bh);x.strokeRect(bx,by,bw,bh)}
+      else{const iw=Math.floor(bw*.45),cw=Math.max(26,Math.floor(bw*.14)),dw=bw-iw-cw;
+        x.fillRect(bx,by,iw,bh);x.strokeRect(bx,by,iw,bh);
+        x.fillStyle='#e9edf0';x.fillRect(bx+iw,by,cw,bh);x.lineWidth=2;x.strokeRect(bx+iw,by,cw,bh);
+        x.fillStyle='#111';x.textAlign='center';x.font='bold '+Math.round(bh*.5)+'px '+FONT;x.fillText(',',bx+iw+cw/2,by+bh*.55);
+        x.lineWidth=3;x.fillStyle='#fff';x.fillRect(bx+iw+cw,by,dw,bh);x.strokeRect(bx+iw+cw,by,dw,bh)}})});
+}
+function drawPage(sh,cols,chunk,pi,pn){
+  const c=document.createElement('canvas');c.width=PW;c.height=PH;const x=c.getContext('2d'),M=80;
+  x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.direction='rtl';x.textBaseline='middle';x.fillStyle='#111';x.textAlign='right';
+  fitText(x,lab(sh),PW-2*M-360,58,30,true);x.fillText(lab(sh),PW-M,100);
+  x.font='28px '+FONT;x.fillStyle='#444';x.fillText('ورقة تنقيط — العلامات من 20',PW-M,162);
+  x.textAlign='left';x.fillStyle='#111';x.font='bold 30px '+FONT;x.fillText('الصفحة '+pi+' / '+pn,M,100);
+  x.font='26px '+FONT;x.fillStyle='#444';x.fillText('التاريخ: ..........................',M,162);
+  x.strokeStyle='#111';x.lineWidth=3;x.beginPath();x.moveTo(M,205);x.lineTo(PW-M,205);x.stroke();
+  const y0=235,avail=PH-y0-130;
+  if(chunk.length<=25){const rowH=Math.min(110,Math.floor((avail-120)/chunk.length));drawTable(x,M,y0,PW-2*M,chunk,cols.map(o=>({...o})),rowH,true)}
+  else{const G=40,tw=Math.floor((PW-2*M-G)/2),per=Math.ceil(chunk.length/2),rowH=Math.min(100,Math.floor((avail-104)/per));
+    drawTable(x,PW-M-tw,y0,tw,chunk.slice(0,per),cols.map(o=>({...o})),rowH,false);
+    drawTable(x,M,y0,tw,chunk.slice(per),cols.map(o=>({...o})),rowH,false)}
+  x.fillStyle='#444';x.textAlign='right';x.direction='rtl';
+  fitText(x,'اكتب الأرقام بخط واضح داخل الخانات'+(cols.some(o=>o.comma)?' — في أعمدة الفاصلة: الجزء الصحيح في الخانة الأولى والجزء العشري بعد الفاصلة':''),PW-2*M,24,16,false);
+  x.fillText('اكتب الأرقام بخط واضح داخل الخانات'+(cols.some(o=>o.comma)?' — في أعمدة الفاصلة: الجزء الصحيح في الخانة الأولى والجزء العشري بعد الفاصلة':''),PW-M,PH-100);
+  x.fillStyle='#111';x.textAlign='right';x.font='bold 28px '+FONT;
+  x.fillText('رمز القسم: '+sh.name+'   |   ص '+pi+'/'+pn,PW-M,PH-56);
+  return c;
+}
+function pdfBlob(jp){
+  const enc=new TextEncoder(),parts=[],offs=[];let len=0;
+  const push=b=>{const u=typeof b==='string'?enc.encode(b):b;parts.push(u);len+=u.length};
+  const W=595.28,Hh=841.89,N=jp.length;
+  push('%PDF-1.4\n');
+  const obj=(id,f)=>{offs[id]=len;push(id+' 0 obj\n');f();push('\nendobj\n')};
+  obj(1,()=>push('<</Type/Catalog/Pages 2 0 R>>'));
+  obj(2,()=>push('<</Type/Pages/Kids['+jp.map((_,i)=>(3+3*i)+' 0 R').join(' ')+']/Count '+N+'>>'));
+  jp.forEach((b,i)=>{const q=3+3*i,cs='q '+W+' 0 0 '+Hh+' 0 0 cm /Im0 Do Q';
+    obj(q,()=>push('<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+W+' '+Hh+']/Resources<</XObject<</Im0 '+(q+2)+' 0 R>>>>/Contents '+(q+1)+' 0 R>>'));
+    obj(q+1,()=>push('<</Length '+cs.length+'>>\nstream\n'+cs+'\nendstream'));
+    obj(q+2,()=>{push('<</Type/XObject/Subtype/Image/Width '+PW+'/Height '+PH+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+b.length+'>>\nstream\n');push(b);push('\nendstream')})});
+  const xr=len,tot=3+3*N;
+  push('xref\n0 '+tot+'\n0000000000 65535 f \n'+offs.slice(1,tot).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<</Size '+tot+'/Root 1 0 R>>\nstartxref\n'+xr+'\n%%EOF');
+  return new Blob(parts,{type:'application/pdf'});
+}
+async function makePDF(){
+  const P=S.pdf,st=$('#pst');
+  if(!P.sec.length)return toast('اختر قسماً واحداً على الأقل');
+  const jobs=[];
+  P.sec.forEach(si=>{const sh=S.sheets[si],m=meta(sh),a=sh.aoa,cf=cfgOf(sh);
+    const cols=P.cols.map(i=>{const k=m.cols.find(q=>q.i===i);return k?{i,label:String(k.label).replace(/\s*\/\s*20\s*$/,'').trim(),comma:!!P.comma[i]}:null}).filter(Boolean);
+    if(!cols.length)return;
+    const stu=m.rows.map((r,j)=>({n:j+1,name:(String(a[r][cf.n1]??'')+' '+(cf.n2>=0?String(a[r][cf.n2]??''):'')).trim()}));
+    const pn=Math.max(1,Math.ceil(stu.length/50));
+    for(let p=0;p<pn;p++)jobs.push({sh,cols,chunk:stu.slice(p*50,p*50+50),pi:p+1,pn})});
+  if(!jobs.length)return toast('لا شيء للطباعة');
+  const jp=[];
+  try{
+    for(let i=0;i<jobs.length;i++){st.textContent='⏳ صفحة '+(i+1)+' من '+jobs.length+'…';await new Promise(r=>setTimeout(r,20));
+      const j=jobs[i],c=drawPage(j.sh,j.cols,j.chunk,j.pi,j.pn),b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+      jp.push(new Uint8Array(await b.arrayBuffer()))}
+    const blob=pdfBlob(jp),a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='naqati-sheets-'+new Date().toISOString().slice(0,10)+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
+    S.bc=[...P.cols];S.bcSet=true;save();bulkCols();
+    st.textContent='✔️ تم إنشاء '+jobs.length+' صفحة.';
+  }catch(e){st.textContent='تعذر إنشاء الملف: '+e.message}
+}
 
 /* ---------- Backup / restore / consent ---------- */
 function afterLoad(){fillModels();$('#keys').value=S.keys.join('\n');$('#sn').checked=!!S.sn;showCons();render()}
