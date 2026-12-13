@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.13.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.14.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -41,8 +41,9 @@ nav button.on{color:var(--pr);border-top:3px solid var(--pr)}
 .chip{display:inline-block;padding:6px 12px;margin:3px;border:1px solid var(--pr);border-radius:20px;color:var(--pr);cursor:pointer;font-size:14px}
 .chip.on{background:var(--pr);color:#fff}
 .bar{height:8px;background:var(--bd);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--pr)}
-.st{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd)}
-.st span{flex:1}.st input{width:84px;text-align:center}.st.e input{border-color:var(--er)}
+.st{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 0;border-bottom:1px solid var(--bd)}
+.st>span{flex:1 1 100%;font-weight:600}
+.st input.e{border-color:var(--er)}
 .st.cur{background:rgba(15,118,110,.12)}
 img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 #toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;opacity:0;transition:.3s;pointer-events:none;z-index:9;max-width:90%}
@@ -127,7 +128,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
   <div class="card" id="bres" hidden></div>
 </section>
 
-<section id="v-list" class="view"><div class="card"><div class="mu" id="lh"></div><div id="ls"></div></div></section>
+<section id="v-list" class="view"><div class="card"><div class="mu" id="lh"></div><div id="lcols" style="margin:6px 0"></div><div id="ls"></div></div></section>
 
 <section id="v-set" class="view">
   <div class="card">
@@ -175,7 +176,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.13.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.14.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -256,15 +257,27 @@ function renderProg(){bulkHead();ordUI();
   $('#prog').textContent=`${lab(cur())} — ${n}/${m.rows.length} تلميذ`;
   $('#pb').style.width=(m.rows.length?n/m.rows.length*100:0)+'%';
 }
+function listCols(){
+  const m=meta(cur()),ok=new Set(m.cols.map(c=>c.i));
+  const l=S.lcSet?(S.lc||[]).filter(i=>ok.has(i)):m.cols.filter(c=>isGradeCol(String(c.label))).map(c=>c.i);
+  return l.length?l:[S.col]}
 function renderList(){
-  if(!S.sheets.length){$('#ls').innerHTML='';$('#lh').textContent='';return}
-  const m=meta(cur()),a=cur().aoa,lb=(m.cols.find(c=>c.i==S.col)||{}).label;
-  $('#lh').textContent=`${lab(cur())} — ${lb}. يمكنك تعديل أي نقطة يدوياً.`;
-  $('#ls').innerHTML=m.rows.map(r=>`<div class="st ${filled(a,r)?'':'e'} ${S.cur===r?'cur':''}"><span>${esc(nm(a,r))}</span><input type="text" inputmode="decimal" value="${esc(a[r][S.col])}" data-r="${r}"></div>`).join('');
-  document.querySelectorAll('#ls input').forEach(i=>i.onchange=()=>{const r=+i.dataset.r,v=parseScore(i.value);
-    if(i.value.trim()!==''&&v==null){toast('نقطة غير صالحة');i.value=a[r][S.col];return}
-    setCell(r,v==null?'':v);renderProg();i.parentNode.classList.toggle('e',v==null)});
+  if(!S.sheets.length){$('#ls').innerHTML='';$('#lh').textContent='';$('#lcols').innerHTML='';return}
+  const m=meta(cur()),a=cur().aoa,lc=listCols(),sh=l=>String(l).replace(/\s*\/\s*20/,''),lb=c=>sh((m.cols.find(k=>k.i===c)||{}).label||'');
+  $('#lh').textContent=`${lab(cur())} — ${m.rows.length} تلميذ. اضغط الأعمدة لإظهارها أو إخفائها، ويمكنك تعديل أي نقطة يدوياً.`;
+  $('#lcols').innerHTML=m.cols.map(c=>`<span class="chip ${lc.includes(c.i)?'on':''}" data-lc="${c.i}">${esc(sh(c.label))}</span>`).join('');
+  $('#ls').innerHTML=m.rows.map((r,i)=>`<div class="st ${S.cur===r?'cur':''}"><span>${i+1}. ${esc(nm(a,r))}</span>${lc.map(c=>`<div class="bc"><small>${esc(lb(c))}</small><input type="text" inputmode="decimal" class="${a[r][c]===''||a[r][c]==null?'e':''}" value="${esc(a[r][c])}" data-r="${r}" data-c="${c}"></div>`).join('')}</div>`).join('');
 }
+$('#ls').addEventListener('change',e=>{
+  const i=e.target;if(!i.dataset||i.dataset.r==null)return;
+  const r=+i.dataset.r,c=+i.dataset.c,a=cur().aoa,v=parseScore(i.value);
+  if(i.value.trim()!==''&&v==null){toast('نقطة غير صالحة');i.value=a[r][c]??'';return}
+  setCell(r,v==null?'':v,undefined,c);renderProg();i.classList.toggle('e',v==null)});
+$('#lcols').addEventListener('click',e=>{
+  const t=e.target.closest('[data-lc]');if(!t)return;
+  const i=+t.dataset.lc,l=listCols().slice(),k=l.indexOf(i);
+  if(k>=0){if(l.length>1)l.splice(k,1)}else{l.push(i);l.sort((x,y)=>x-y)}
+  S.lc=l;S.lcSet=true;save();renderList()});
 function setCell(r,v,b,c){const a=cur().aoa,col=c??S.col;S.hist.push({si:S.si,r,c:col,old:a[r][col],b});if(S.hist.length>300)S.hist.shift();a[r][col]=v;save()}
 
 /* ---------- Names & scores ---------- */
