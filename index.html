@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.12.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v1.13.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -93,6 +93,8 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
   <div class="card">
     <div class="mu" id="prog"></div><div class="bar"><i id="pb" style="width:0"></i></div>
     <div class="cam" id="cam"><video id="vid" playsinline muted autoplay></video><div class="frame"><i id="hd"></i></div></div>
+    <label style="display:flex;gap:8px;align-items:center;color:var(--tx);margin:0 0 6px"><input type="checkbox" id="ord" style="width:auto"><span>وضع الترتيب: بدون تصوير الاسم (لا يُرسل أي اسم إلى Google)</span></label>
+    <div id="ordbar" hidden style="margin-bottom:6px"><div class="row" style="flex-wrap:nowrap;align-items:center"><button class="s" id="ordp" style="flex:0 0 auto;padding:6px 12px">⏮</button><select id="ordsel" style="flex:1"></select><button class="s" id="ordn" style="flex:0 0 auto;padding:6px 12px">⏭</button></div><p class="mu" style="margin:2px 0 0">يُفترض أن الورقة التالية هي للتلميذ المحدد. اختر غيره أو تخطَّ الغائب.</p></div>
     <div class="row" style="align-items:center"><b id="step" style="font-size:18px"></b><button class="s" id="redo" hidden onclick="setStep('n')" style="flex:0;white-space:nowrap;padding:6px 10px">↺ إعادة الاسم</button></div>
     <p class="mu" id="tip" style="margin:2px 0 6px">صوّر <b>الاسم</b> أولاً ثم <b>النقطة</b>. حرّك الإطار بإصبعك، وغيّر حجمه من المربع الأبيض في زاويته. تبدأ قراءة الاسم فوراً أثناء تصويرك للنقطة. يعمل زر الصوت للالتقاط إن سمح به متصفحك (غير مضمون).</p>
     <div class="row">
@@ -116,6 +118,12 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>للأوراق غير المطبوعة: مطابقة التلاميذ بالموضع (رقم السطر N° أو الترتيب) بدل الاسم — أدق مع الخط الرديء، بشرط أن يطابق ترتيب القائمة ترتيب الجدول</span></label>
     <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. تُرسل الصورة بألوانها دون أي معالجة. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
   </div>
+  <div class="card" id="bprev" hidden>
+    <div class="mu" id="bpt"></div>
+    <canvas id="bpc" style="width:100%;display:block;margin:6px 0;border-radius:10px;border:1px solid var(--bd)"></canvas>
+    <p class="mu" id="bph" style="margin:0 0 6px"></p>
+    <div class="row" id="bpb"></div>
+  </div>
   <div class="card" id="bres" hidden></div>
 </section>
 
@@ -131,6 +139,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <button class="s" onclick="fetchModels()" style="width:100%;margin-top:6px">🔄 استدعاء النماذج المتاحة وحفظها</button>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sn" style="width:auto;margin-top:5px"><span>تحسين الدقة: إرسال قائمة أسماء الفوج (الأسماء فقط) مع الصورة ليختار Gemini أقرب اسم. مفيد مع الخط الرديء، لكنه يرسل أسماء التلاميذ إلى Google.</span></label>
     <p class="mu" id="cons"></p>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx);margin-top:10px"><input type="checkbox" id="fmask" style="width:auto;margin-top:5px"><span>إلزام تعتيم الأسماء في «القائمة المصوّرة» (إخفاء زر «إرسال بدون تعتيم»).</span></label>
     <button onclick="saveSet()" style="margin-top:10px;width:100%">حفظ الإعدادات</button>
     <p class="mu">المفاتيح تُحفظ في متصفحك فقط ولا تُرسل إلا إلى Google. تُرسل صورة الترويسة المقصوصة فقط، دون بقية الورقة. احصل على مفتاح مجاني من Google AI Studio.</p>
     <button class="s" onclick="testKeys()" style="width:100%">اختبار المفاتيح</button>
@@ -166,7 +175,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.12.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='1.13.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -241,7 +250,7 @@ function cfgChange(){const c=cfgOf(cur());c.hdr=Math.max(0,(+$('#c-h').value||1)
   if(!meta(cur()).cols.some(k=>k.i==S.col))S.col=defCol(cur());S.cur=null;save();render()}
 ['#c-h','#c-s','#c-n1','#c-n2'].forEach(s=>$(s).onchange=cfgChange);
 function bulkHead(){bulkCols();const e=$('#bh');if(!e)return;if(!S.sheets.length){e.textContent='ارفع ملفاً أولاً.';return}const c=meta(cur()).cols.find(k=>k.i==S.col);e.textContent='الهدف: '+lab(cur())+' — '+(c?c.label:'')}
-function renderProg(){bulkHead();
+function renderProg(){bulkHead();ordUI();
   if(!S.sheets.length){$('#prog').textContent='ارفع ملفاً أولاً من تبويب «الملف».';$('#pb').style.width=0;return}
   const m=meta(cur()),a=cur().aoa,n=m.rows.filter(r=>filled(a,r)).length;
   $('#prog').textContent=`${lab(cur())} — ${n}/${m.rows.length} تلميذ`;
@@ -356,7 +365,7 @@ let step='n',shots={};
 const FR={n:{x:.45,y:.28,w:.45,h:.12},s:{x:.08,y:.28,w:.25,h:.12}};
 const getF=()=>(S.fr&&S.fr[step])||FR[step];
 function applyF(){const f=getF(),e=document.querySelector('.frame');e.style.left=f.x*100+'%';e.style.top=f.y*100+'%';e.style.width=f.w*100+'%';e.style.height=f.h*100+'%'}
-function setStep(s){step=s;$('#snap').textContent=s==='n'?'📸 صوّر الاسم':'📸 صوّر النقطة';$('#step').textContent=s==='n'?'① الاسم':'② النقطة';$('#redo').hidden=s==='n';applyF()}
+function setStep(s){if(S.ord)s='s';step=s;$('#ordbar').hidden=!S.ord||!S.sheets.length;$('#snap').textContent=s==='n'?'📸 صوّر الاسم':'📸 صوّر النقطة';$('#step').textContent=S.ord?'نقطة التلميذ المحدد':(s==='n'?'① الاسم':'② النقطة');$('#redo').hidden=S.ord||s==='n';applyF()}
 function initFrame(){
   const e=$('.frame'),c=$('#cam');let m=null;
   e.addEventListener('pointerdown',ev=>{ev.preventDefault();e.setPointerCapture(ev.pointerId);m={r:ev.target.id==='hd',x:ev.clientX,y:ev.clientY,f:{...getF()},b:c.getBoundingClientRect()}});
@@ -395,10 +404,36 @@ function ask(k,b){
 }
 function take(c){
   if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
+  if(S.ord){if(!$('#ver').hidden)return toast('أكّد النتيجة الحالية أو تجاهلها أولاً');const u=c.toDataURL('image/jpeg',.82);finishOrd(u,ask('s',u.split(',')[1]));return}
   if(step==='n'&&!$('#ver').hidden)return toast('أكّد النتيجة الحالية أو تجاهلها أولاً');
   const url=c.toDataURL('image/jpeg',.82),b=url.split(',')[1];
   if(step==='n'){shots={n:url,pn:ask('n',b)};setStep('s');toast('الآن صوّر النقطة')}
   else{shots.s=url;shots.ps=ask('s',b);const sh=shots;setStep('n');finish(sh)}
+}
+function ordRow(){const m=meta(cur()),a=cur().aoa;
+  if(S.op!=null&&m.rows.includes(S.op))return S.op;
+  const r=m.rows.find(x=>!filled(a,x));return r!==undefined?r:(m.rows[0]??null)}
+function ordUI(){
+  const bar=$('#ordbar');if(!bar)return;$('#ord').checked=!!S.ord;bar.hidden=!S.ord||!S.sheets.length;
+  if(!S.ord||!S.sheets.length)return;
+  const m=meta(cur()),a=cur().aoa,r=ordRow();
+  $('#ordsel').innerHTML=m.rows.map((x,i)=>`<option value="${x}" ${x===r?'selected':''}>${i+1}. ${esc(nm(a,x))}${filled(a,x)?' ✓':''}</option>`).join('')}
+function ordMove(d){const m=meta(cur()),i=m.rows.indexOf(ordRow());S.op=m.rows[Math.min(m.rows.length-1,Math.max(0,i+d))];save();ordUI()}
+function ordAdvance(r){
+  const m=meta(cur()),a=cur().aoa,i=m.rows.indexOf(r),n=m.rows.length;let j=-1;
+  for(let k=1;k<=n;k++){const t=(i+k)%n;if(!filled(a,m.rows[t])){j=t;break}}
+  if(j<0){toast('✔️ اكتملت نقاط هذا الفوج');j=Math.min(i+1,n-1)}
+  S.op=m.rows[j];save();ordUI()}
+$('#ord').onchange=e=>{S.ord=e.target.checked;save();setStep(S.ord?'s':'n');ordUI()};
+$('#ordsel').onchange=e=>{S.op=+e.target.value;save();ordUI()};
+$('#ordp').onclick=()=>ordMove(-1);$('#ordn').onclick=()=>ordMove(1);
+async function finishOrd(url,ps){
+  const ver=$('#ver');ver.hidden=false;V=null;
+  ver.innerHTML=`<img class="pv" src="${url}"><p class="mu">⏳ جارٍ القراءة…</p>`;goVer();
+  const s=await ps,m=meta(cur()),r=ordRow(),i=m.rows.indexOf(r);
+  const score=s.e?null:parseScore((s.r||{}).score),scoreU=!!(s.r&&(s.r.uncertain||s.r.score==null));
+  V={urls:[url],r,top:[r,m.rows[i+1],m.rows[i-1]].filter(x=>x!=null),score,nameU:false,scoreU,read:'',ord:true,msg:s.e?'⚠️ '+s.e.message+' — أكمل يدوياً.':''};
+  drawVer();goVer();
 }
 async function finish(sh){
   const ver=$('#ver');ver.hidden=false;V=null;
@@ -423,7 +458,7 @@ function drawVer(){
   const a=cur().aoa,m=meta(cur()),ver=$('#ver'),old=V.r!=null?a[V.r][S.col]:'';
   const warn=V.r!=null&&old!==''&&old!=null?`<p style="color:var(--er);margin:6px 0">⚠️ للتلميذ نقطة مسجلة: <b>${esc(old)}</b> وسيتم استبدالها.</p>`:'';
   ver.innerHTML=`<div class="row">${V.urls.map(u=>`<img class="pv" src="${u}">`).join('')}</div>
-   ${V.msg?`<p class="mu">${esc(V.msg)}</p>`:`<p class="mu">المقروء: ${esc(V.read)||'—'}</p>`}
+   ${V.msg?`<p class="mu">${esc(V.msg)}</p>`:`<p class="mu">${V.ord?'التلميذ المحدد حسب الترتيب — غيّره إن لزم':'المقروء: '+(esc(V.read)||'—')}</p>`}
    <div>${V.top.map(r=>`<span class="chip ${r===V.r?'on':''}" data-r="${r}">${esc(nm(a,r))}</span>`).join('')}</div>
    ${(V.nameU||V.scoreU)?`<p style="color:#d97706;margin:6px 0">⚠️ بعض القراءة غير مؤكدة (الحقول الملوّنة)، تحقق منها.</p>`:''}
    <label>التلميذ</label><select id="vs" class="${V.nameU?'needs':''}"><option value="">— اختر —</option>${m.rows.map(r=>`<option value="${r}" ${r===V.r?'selected':''}>${esc(nm(a,r))}</option>`).join('')}</select>
@@ -438,7 +473,7 @@ function okNext(){
   const v=parseScore($('#vsc').value);
   if(V.r==null)return toast('اختر التلميذ');
   if(v==null)return toast('أدخل نقطة صحيحة بين 0 و 20');
-  setCell(V.r,v);S.cur=V.r;V=null;$('#ver').hidden=true;renderProg();renderList();toast('✔️ تم الحفظ');goCam();
+  setCell(V.r,v);S.cur=V.r;if(S.ord)ordAdvance(V.r);V=null;$('#ver').hidden=true;renderProg();renderList();toast('✔️ تم الحفظ');goCam();
 }
 function skipV(){V=null;$('#ver').hidden=true;setStep('n');goCam()}
 function undo(){
@@ -466,7 +501,7 @@ function resetAll(){if(!confirm('سيتم مسح الملف وكل النقاط 
 let BR=[],BRH=[];   // BRH: أعمدة الورقة المقروءة [{printed, t: عمود الجدول أو null}]
 const PB='الصورة صفحة من سجل (دفتر) أستاذ فيها قائمة تلاميذ بأسمائهم ونقاطهم المكتوبة بخط اليد، وفي أعلاها عناوين الأعمدة المطبوعة. استخرج كل الأسطر بالترتيب دون تخطي أي سطر (السطر الفارغ اجعل marks فيه null)، وتجاهل المعدلات والمجاميع. اكتب في الحقل n رقم السطر المطبوع في عمود N° إن ظهر وإلا null. النقطة من 20 وقد تحوي كسراً عشرياً يُكتب بفاصلة أو خط صغير أو دائرة (مثل 14.5 أو 6.25)، والكسور الشائعة .25 و.5 و.75. قد يختلف لون الحبر لكل عمود فاستعمله للتمييز بين الأعمدة. لا تخمّن: ما لم يتضح اجعله null. ';
 async function fileB64(f,orig){
-  if(orig&&/^image\/(jpeg|png|webp)$/.test(f.type)&&f.size<=7*1024*1024){
+  if((orig||f._pre)&&/^image\/(jpeg|png|webp)$/.test(f.type)&&f.size<=7*1024*1024){
     const b=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('تعذر قراءة الصورة'));r.readAsDataURL(f)});
     return{b,mime:f.type}}
   return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{
@@ -557,8 +592,60 @@ function bulkApply(){
   $('#bres').innerHTML=`<p>✔️ نُقلت <b>${n}</b> نقطة لـ <b>${sel.length}</b> تلميذ.</p><button class="s" onclick="undo();$('#bres').hidden=true">↩️ تراجع عن هذه الدفعة</button>`;
 }
 function bulkClear(){BR=[];BRH=[];$('#bres').hidden=true;$('#bres').innerHTML=''}
-$('#bf1').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
-$('#bf2').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bulkRun(f)};
+/* ---------- معاينة قبل الإرسال + تعتيم الأسماء ---------- */
+let BQ=[],BC=null,BTOT=0,BSEND=Promise.resolve(),BD=null;
+const bdRect=d=>[Math.min(d.a[0],d.b[0]),Math.min(d.a[1],d.b[1]),Math.abs(d.a[0]-d.b[0]),Math.abs(d.a[1]-d.b[1])];
+const bpp=e=>{const r=$('#bpc').getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]};
+function bprevAdd(files){
+  if(!S.sheets.length)return toast('ارفع ملف النقاط أولاً');
+  BQ.push(...files);BTOT+=files.length;if(!BC)bprevNext()}
+function bprevNext(){
+  const f=BQ.shift();
+  if(!f){BC=null;BTOT=0;$('#bprev').hidden=true;return}
+  const c=BC={file:f,im:null,rects:[],mode:'choose',idx:BTOT-BQ.length},im=new Image();
+  im.onload=()=>{c.im=im;bprevDraw();$('#bprev').hidden=false;$('#bprev').scrollIntoView({behavior:'smooth',block:'start'})};
+  im.onerror=()=>{toast('تعذر فتح الصورة');bprevNext()};
+  im.src=URL.createObjectURL(f)}
+function bprevPaint(){
+  if(!BC||!BC.im)return;
+  const im=BC.im,cv=$('#bpc'),k=Math.min(1,1100/im.naturalWidth);
+  if(cv.width!==Math.round(im.naturalWidth*k)){cv.width=Math.round(im.naturalWidth*k);cv.height=Math.round(im.naturalHeight*k)}
+  const x=cv.getContext('2d');x.drawImage(im,0,0,cv.width,cv.height);x.fillStyle='#000';
+  BC.rects.forEach(r=>x.fillRect(r[0]*cv.width,r[1]*cv.height,r[2]*cv.width,r[3]*cv.height));
+  if(BD){const r=bdRect(BD);x.fillStyle='rgba(0,0,0,.55)';x.fillRect(r[0]*cv.width,r[1]*cv.height,r[2]*cv.width,r[3]*cv.height)}}
+function bprevDraw(){
+  if(!BC||!BC.im)return;
+  bprevPaint();const mk=BC.mode==='mask';$('#bpc').style.touchAction=mk?'none':'auto';
+  $('#bpt').textContent=BTOT>1?'صورة '+BC.idx+' من '+BTOT:'معاينة الصورة قبل الإرسال';
+  $('#bph').textContent=mk?'اسحب بإصبعك فوق عمود الأسماء لتغطيته (يمكن رسم عدة مستطيلات). تُرسل الصورة كما تراها هنا.':(S.fmask?'':'⚠️ بدون تعتيم ستُرسل الأسماء الظاهرة في الصورة إلى Google.');
+  $('#bpb').innerHTML=mk
+   ?`<button onclick="bprevSend(true)" style="flex:2 1 100%">✅ إرسال الصورة المعتّمة (${BC.rects.length})</button><button class="s" onclick="bprevUndo()">↩️ تراجع</button><button class="s" onclick="bprevClear()">مسح الكل</button>${S.mrects&&S.mrects.length?'<button class="s" onclick="bprevPrev()">التعتيم السابق</button>':''}<button class="s" onclick="bprevMode('choose')">رجوع</button>`
+   :`<button onclick="bprevMode('mask')" style="flex:2 1 100%">🔒 تعتيم الأسماء</button>${S.fmask?'':'<button class="s" onclick="bprevSend(false)">إرسال بدون تعتيم</button>'}<button class="s" onclick="bprevCancel()">إلغاء</button>`}
+function bprevMode(m){if(!BC)return;BC.mode=m;if(m==='choose')BC.rects=[];bprevDraw()}
+function bprevUndo(){BC.rects.pop();bprevDraw()}
+function bprevClear(){BC.rects=[];bprevDraw()}
+function bprevPrev(){BC.rects=(S.mrects||[]).map(r=>r.slice());bprevDraw()}
+function bprevCancel(){if(BC&&BC.im)URL.revokeObjectURL(BC.im.src);BC=null;bprevNext()}
+async function bprevSend(masked){
+  const c=BC;if(!c||!c.im)return;let f=c.file;
+  if(masked){
+    if(!c.rects.length)return toast('ظلّل الأسماء أولاً');
+    const im=c.im,k=Math.min(1,(S.orig?3000:2200)/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.round(im.naturalWidth*k),h=Math.round(im.naturalHeight*k);
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const x=cv.getContext('2d');x.drawImage(im,0,0,w,h);x.fillStyle='#000';
+    c.rects.forEach(r=>x.fillRect(Math.floor(r[0]*w),Math.floor(r[1]*h),Math.ceil(r[2]*w)+1,Math.ceil(r[3]*h)+1));
+    const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));f=new File([b],'masked.jpg',{type:'image/jpeg'});f._pre=true;
+    S.mrects=c.rects.map(r=>r.slice());save()}
+  URL.revokeObjectURL(c.im.src);
+  const ff=f;BSEND=BSEND.then(()=>bulkRun([ff])).catch(e=>toast('⚠️ '+((e&&e.message)||e)));
+  BC=null;bprevNext()}
+(()=>{const cv=$('#bpc');
+  cv.addEventListener('pointerdown',e=>{if(!BC||BC.mode!=='mask')return;e.preventDefault();cv.setPointerCapture(e.pointerId);BD={a:bpp(e),b:bpp(e)};bprevPaint()});
+  cv.addEventListener('pointermove',e=>{if(!BD)return;BD.b=bpp(e);bprevPaint()});
+  cv.addEventListener('pointerup',e=>{if(!BD)return;BD.b=bpp(e);const r=bdRect(BD);BD=null;if(r[2]>.008&&r[3]>.008)BC.rects.push(r);bprevDraw()});
+  cv.addEventListener('pointercancel',()=>{BD=null;bprevDraw()})})();
+$('#fmask').checked=!!S.fmask;$('#fmask').onchange=e=>{S.fmask=e.target.checked;save();bprevDraw()};
+$('#bf1').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bprevAdd(f)};
+$('#bf2').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)bprevAdd(f)};
 $('#bprint').checked=S.pr!==false;$('#bprint').onchange=e=>{S.pr=e.target.checked;save()};
 $('#borig').checked=!!S.orig;$('#borig').onchange=e=>{S.orig=e.target.checked;save()};
 
