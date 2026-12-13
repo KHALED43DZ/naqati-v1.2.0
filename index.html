@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>نقاطي v1.14.0 — نقل النقاط بالكاميرا</title>
+<title>نقاطي v2.0.0 — نقل النقاط بالكاميرا</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <link rel="manifest" href="manifest.json">
@@ -12,8 +12,9 @@
 :root{--bg:#f4f6f5;--card:#fff;--tx:#12201d;--mu:#5b6b67;--pr:#0f766e;--pr2:#0d5f59;--bd:#d8e0de;--er:#b42318;--ok:#157f3d}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1514;--card:#17211f;--tx:#e8f0ee;--mu:#9bb0aa;--bd:#2a3a37;--pr:#2bb3a6;--pr2:#3cc7ba}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Segoe UI",Tahoma,Arial,sans-serif;padding:0 0 calc(64px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--pr);color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;font-weight:700;font-size:18px}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 "Segoe UI",Tahoma,Arial,sans-serif;padding:0 0 calc(28px + env(safe-area-inset-bottom))}
+#top{position:sticky;top:0;z-index:5}
+header{display:flex;align-items:center;gap:10px;background:var(--pr);color:#fff;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;font-weight:700;font-size:18px}
 header #vb{background:rgba(255,255,255,.2);border-radius:12px;padding:1px 10px;font-size:13px;direction:ltr}
 header button{background:rgba(255,255,255,.2);padding:6px 12px;font-size:18px}
 header button.on{background:#fff}
@@ -46,48 +47,74 @@ nav button.on{color:var(--pr);border-top:3px solid var(--pr)}
 .st input.e{border-color:var(--er)}
 .st.cur{background:rgba(15,118,110,.12)}
 img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
-#toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;opacity:0;transition:.3s;pointer-events:none;z-index:9;max-width:90%}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;opacity:0;transition:.3s;pointer-events:none;z-index:9;max-width:90%}
 #toast.on{opacity:1}
 .cam{max-width:calc(var(--ch,55vh)*1.33)}
 @media(orientation:landscape){:root{--ch:68vh}#tip{display:none}}
 .bk{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}
 .bk input[type=checkbox]{width:22px;height:22px;flex:none}.bk select{padding:6px}.bk .sc{width:72px;text-align:center;flex:none}.bk.w{background:rgba(180,35,24,.1)}
-#ver{scroll-margin-top:64px;scroll-margin-bottom:76px}
+#ver,#bprev,#bres{scroll-margin-top:112px;scroll-margin-bottom:24px}
+.stp{display:flex;gap:10px;align-items:flex-start}.stp>div{flex:1;min-width:0}
+.stp .num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--bd);color:var(--tx);display:flex;align-items:center;justify-content:center;font-weight:700;font-style:normal}
+.stp.done .num{background:var(--ok);color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cardbtn{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center;text-align:center;padding:14px 6px;border-radius:14px;background:var(--bg);color:var(--tx);border:1px solid var(--bd);min-height:108px}
+.cardbtn b{font-size:30px;line-height:1.1}.cardbtn span{font-weight:700;font-size:15px}.cardbtn small{color:var(--mu);font-weight:400;font-size:12px}
+.cardbtn.off{opacity:.45}
+#bar2{display:flex;align-items:center;gap:8px;background:var(--card);border-bottom:1px solid var(--bd);padding:6px 12px}
+#bar2 button{flex:none;padding:6px 12px}
+#ctx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mu);font-size:13px;cursor:pointer}
+details>summary{cursor:pointer;font-weight:700;padding:4px 0;list-style:revert}
+details[open]>summary{margin-bottom:8px}
+.banner{background:rgba(217,119,6,.14);border:1px solid #d97706;border-radius:12px;padding:10px;margin-bottom:12px}
+.banner a{color:var(--pr);font-weight:700}
 .needs{border-color:#d97706!important;background:rgba(217,119,6,.16)!important}
 .bc{flex:1;display:flex;flex-direction:column;min-width:0}.bc small{font-size:11px;color:var(--mu);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.bc input{text-align:center;padding:6px}
 .big{font-size:28px;text-align:center;font-weight:700}
 </style>
 </head>
 <body>
-<header><span>📋 نقاطي</span><span id="vb"></span><span style="flex:1"></span><button data-v="set" id="gear" aria-label="الإعدادات">⚙️</button></header>
+<div id="top"><header><span>📋 نقاطي</span><span id="vb"></span><span style="flex:1"></span><button id="gear" aria-label="الإعدادات" onclick="go('set')">⚙️</button></header>
+<div id="bar2" hidden><button class="s" onclick="go('home')">→ الرئيسية</button><span id="ctx" onclick="go('home')"></span></div></div>
 <main>
 
-<section id="v-file" class="view on">
-  <div class="card">
-    <h3>1) ملف النقاط</h3>
+<section id="v-home" class="view on">
+  <div id="keybn" class="banner" hidden>🔑 لتصوير الأوراق تحتاج مفتاح Gemini (مجاني). <a href="#" onclick="go('set');return false">إعداد المفتاح</a></div>
+  <div class="card stp" id="s1"><i class="num">1</i><div>
+    <h3>ارفع ملف النقاط</h3>
     <input type="file" id="f" accept=".xls,.xlsx,.csv" hidden>
-    <button onclick="f.click()" style="width:100%">📂 رفع ملف Excel (xls / xlsx)</button>
-    <p class="mu" id="fn">لم يُرفع ملف بعد.</p>
-    <label>الفوج (الورقة)</label><select id="sh"></select>
+    <button onclick="f.click()" style="width:100%">📂 اختر ملف Excel</button>
+    <p class="mu" id="fn" style="margin:6px 0 0">ملف المنصة بصيغة xls أو xlsx.</p>
+  </div></div>
+  <div class="card stp" id="s2" hidden><i class="num">2</i><div>
+    <h3>اختر القسم والعمود</h3>
+    <label>القسم</label><select id="sh"></select>
     <label>العمود المراد ملؤه</label><select id="col"></select>
-  </div>
-  <div class="card" id="cfgc">
-    <h3>إعداد الجدول (تلقائي، عدّله إن لزم)</h3>
-    <div class="row"><div><label>رقم صف العناوين</label><input id="c-h" type="number" min="1"></div><div><label>رقم أول صف تلميذ</label><input id="c-s" type="number" min="1"></div></div>
-    <label>عمود الاسم (أو اللقب)</label><select id="c-n1"></select>
-    <label>عمود ثانٍ للاسم (اختياري)</label><select id="c-n2"></select>
-  </div>
-  <div class="card" id="pdfc">
-    <h3>🖨️ أوراق التنقيط للطباعة (PDF)</h3>
-    <p class="mu">اطبع الأوراق واملأها بدل الدفتر ثم صوّرها: أسماء واضحة وخانات كبيرة تسهّل القراءة وتجعل المطابقة بالرقم دقيقة.</p>
-    <div id="pdfbox"></div>
-  </div>
-  <div class="card">
-    <h3>تصدير</h3>
+    <div class="mu" id="hprog" style="margin-top:8px"></div><div class="bar"><i id="hpb" style="width:0"></i></div>
+  </div></div>
+  <div class="card stp" id="s3"><i class="num">3</i><div>
+    <h3>أدخل النقاط</h3>
+    <div class="grid">
+      <button class="cardbtn" onclick="go('bulk')"><b>📃</b><span>صوّر ورقة التنقيط</span><small>قائمة كاملة بصورة واحدة</small></button>
+      <button class="cardbtn" onclick="go('scan')"><b>📸</b><span>صوّر أوراق التلاميذ</span><small>ورقة بعد ورقة</small></button>
+      <button class="cardbtn" onclick="go('list')"><b>✍️</b><span>أدخل النقاط يدوياً</span><small>راجع الجدول وعدّله</small></button>
+      <button class="cardbtn" onclick="go('print')"><b>🖨️</b><span>اطبع أوراق التنقيط</span><small>فارغة أو ممتلئة</small></button>
+    </div>
+  </div></div>
+  <div class="card stp" id="s4" hidden><i class="num">4</i><div>
+    <h3>احفظ الملف</h3>
     <div class="row"><button onclick="exp('biff8','xls')">⬇️ حفظ .xls</button><button class="s" onclick="exp('xlsx','xlsx')">⬇️ حفظ .xlsx</button></div>
-    <p class="mu">يحتفظ الملف بكل الأوراق والأعمدة كما هي، وتبقى التعديلات محفوظة تلقائياً على جهازك.</p>
-    <button class="d" onclick="resetAll()" style="margin-top:6px">🗑️ مسح الملف والبيانات</button>
-  </div>
+    <p class="mu" style="margin:6px 0 0">تُحفظ تعديلاتك تلقائياً على جهازك. احفظ الملف ثم ارفعه إلى المنصة.</p>
+  </div></div>
+  <details class="card" id="adv"><summary>⚙️ خيارات متقدمة</summary>
+    <div id="cfgc">
+      <h3>إعداد الجدول (تلقائي، عدّله إن لزم)</h3>
+      <div class="row"><div><label>رقم صف العناوين</label><input id="c-h" type="number" min="1"></div><div><label>رقم أول صف تلميذ</label><input id="c-s" type="number" min="1"></div></div>
+      <label>عمود الاسم (أو اللقب)</label><select id="c-n1"></select>
+      <label>عمود ثانٍ للاسم (اختياري)</label><select id="c-n2"></select>
+    </div>
+    <button class="d" onclick="resetAll()" style="margin-top:12px">🗑️ مسح الملف والبيانات</button>
+  </details>
 </section>
 
 <section id="v-scan" class="view">
@@ -97,7 +124,7 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <label style="display:flex;gap:8px;align-items:center;color:var(--tx);margin:0 0 6px"><input type="checkbox" id="ord" style="width:auto"><span>وضع الترتيب: بدون تصوير الاسم (لا يُرسل أي اسم إلى Google)</span></label>
     <div id="ordbar" hidden style="margin-bottom:6px"><div class="row" style="flex-wrap:nowrap;align-items:center"><button class="s" id="ordp" style="flex:0 0 auto;padding:6px 12px">⏮</button><select id="ordsel" style="flex:1"></select><button class="s" id="ordn" style="flex:0 0 auto;padding:6px 12px">⏭</button></div><p class="mu" style="margin:2px 0 0">يُفترض أن الورقة التالية هي للتلميذ المحدد. اختر غيره أو تخطَّ الغائب.</p></div>
     <div class="row" style="align-items:center"><b id="step" style="font-size:18px"></b><button class="s" id="redo" hidden onclick="setStep('n')" style="flex:0;white-space:nowrap;padding:6px 10px">↺ إعادة الاسم</button></div>
-    <p class="mu" id="tip" style="margin:2px 0 6px">صوّر <b>الاسم</b> أولاً ثم <b>النقطة</b>. حرّك الإطار بإصبعك، وغيّر حجمه من المربع الأبيض في زاويته. تبدأ قراءة الاسم فوراً أثناء تصويرك للنقطة. يعمل زر الصوت للالتقاط إن سمح به متصفحك (غير مضمون).</p>
+    <p class="mu" id="tip" style="margin:2px 0 6px">صوّر <b>الاسم</b> ثم <b>النقطة</b>. حرّك الإطار بإصبعك وغيّر حجمه من المربع الأبيض.</p>
     <div class="row">
       <button id="snap" onclick="snap()">📸 صوّر الاسم</button>
       <label class="btn s" style="margin:0">🖼️ صورة<input type="file" id="pic" accept="image/*" hidden></label>
@@ -108,16 +135,18 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
 
 <section id="v-bulk" class="view">
   <div class="card">
-    <h3>📃 تصوير قائمة كاملة</h3>
+    <h3>📃 صوّر ورقة التنقيط</h3>
     <p class="mu" id="bh"></p>
     <input type="file" id="bf1" accept="image/*" capture="environment" hidden>
     <input type="file" id="bf2" accept="image/*" multiple hidden>
-    <div class="row"><button onclick="bf1.click()">📷 تصوير صفحة</button><button class="s" onclick="bf2.click()">🖼️ من المعرض</button></div>
-    <label>الأعمدة التي تريد ملأها (اضغط لتحديدها). يقرأ Gemini عناوين أعمدة الورقة ويطابقها معها دون الاعتماد على الترتيب.</label><div id="bcols"></div>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bprint" style="width:auto;margin-top:6px"><span><b>ورقة مطبوعة من التطبيق</b> (الأدق): مطابقة بالرقم، وقراءة القسم تلقائياً من تذييل الصفحة، دون الحاجة لأسماء.</span></label>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="borig" style="width:auto;margin-top:6px"><span>إرسال الصورة الأصلية (أدق قليلاً وأبطأ). الافتراضي: تصغيرها إلى 2200 بكسل مع بقاء الألوان كما هي.</span></label>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>للأوراق غير المطبوعة: مطابقة التلاميذ بالموضع (رقم السطر N° أو الترتيب) بدل الاسم — أدق مع الخط الرديء، بشرط أن يطابق ترتيب القائمة ترتيب الجدول</span></label>
-    <p class="mu">صوّر الورقة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت القائمة عدة صفحات صوّرها تباعاً وستُجمع. تُرسل الصورة بألوانها دون أي معالجة. قبل النقل تراجع كل سطر وتصحح ما شئت.</p>
+    <div class="row"><button onclick="bf1.click()">📷 تصوير</button><button class="s" onclick="bf2.click()">🖼️ من المعرض</button></div>
+    <p class="mu">صوّر الصفحة كاملة والهاتف ثابت وبإضاءة جيدة. إن كانت عدة صفحات صوّرها تباعاً وستُجمع. تراجع النتائج وتصحّحها قبل النقل.</p>
+    <label>الأعمدة التي تريد ملأها (اضغط لتحديدها)</label><div id="bcols"></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bprint" style="width:auto;margin-top:6px"><span><b>الورقة مطبوعة من التطبيق</b> (الأدق)</span></label>
+    <details style="margin-top:8px"><summary>خيارات متقدمة</summary>
+      <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="borig" style="width:auto;margin-top:6px"><span>إرسال الصورة الأصلية (أدق قليلاً وأبطأ)</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx)"><input type="checkbox" id="bpos" style="width:auto;margin-top:6px"><span>للأوراق غير المطبوعة: مطابقة التلاميذ بالموضع (رقم السطر أو الترتيب) بدل الاسم، بشرط أن يطابق ترتيب القائمة ترتيب الجدول</span></label>
+    </details>
   </div>
   <div class="card" id="bprev" hidden>
     <div class="mu" id="bpt"></div>
@@ -128,25 +157,30 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
   <div class="card" id="bres" hidden></div>
 </section>
 
+<section id="v-print" class="view"><div class="card" id="pdfc">
+    <h3>🖨️ أوراق التنقيط (PDF)</h3>
+    <p class="mu">اطبع الأوراق واملأها بدل الدفتر ثم صوّرها: أسماء واضحة وخانات كبيرة تسهّل القراءة وتجعل المطابقة بالرقم دقيقة.</p>
+    <div id="pdfbox"></div>
+  </div></section>
+
 <section id="v-list" class="view"><div class="card"><div class="mu" id="lh"></div><div id="lcols" style="margin:6px 0"></div><div id="ls"></div></div></section>
 
 <section id="v-set" class="view">
   <div class="card">
-    <h3>مفاتيح Gemini</h3>
-    <label>مفتاح في كل سطر (يُجرَّب التالي تلقائياً عند نفاد الحصة أو الخطأ)</label>
+    <h3>🔑 مفتاح Gemini</h3>
+    <p class="mu">يحتاجه التطبيق لقراءة الأوراق المصوّرة. احصل على مفتاح مجاني من <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--pr);font-weight:700">Google AI Studio</a> والصقه هنا. يمكن إضافة عدة مفاتيح (مفتاح في كل سطر) فيُجرَّب التالي عند نفاد الحصة.</p>
     <textarea id="keys" placeholder="AIza...&#10;AIza..." spellcheck="false"></textarea>
+    <div class="row" style="margin-top:8px"><button onclick="saveSet()">حفظ</button><button class="s" onclick="testKeys()">اختبار المفاتيح</button></div>
+    <p class="mu" style="margin-bottom:0">المفاتيح تُحفظ في متصفحك فقط ولا تُرسل إلا إلى Google.</p>
+  </div>
+  <details class="card"><summary>⚙️ خيارات متقدمة</summary>
     <label>النموذج</label>
     <select id="model" dir="ltr"></select>
     <button class="s" onclick="fetchModels()" style="width:100%;margin-top:6px">🔄 استدعاء النماذج المتاحة وحفظها</button>
     <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sn" style="width:auto;margin-top:5px"><span>تحسين الدقة: إرسال قائمة أسماء الفوج (الأسماء فقط) مع الصورة ليختار Gemini أقرب اسم. مفيد مع الخط الرديء، لكنه يرسل أسماء التلاميذ إلى Google.</span></label>
     <p class="mu" id="cons"></p>
-    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx);margin-top:10px"><input type="checkbox" id="fmask" style="width:auto;margin-top:5px"><span>إلزام تعتيم الأسماء في «القائمة المصوّرة» (إخفاء زر «إرسال بدون تعتيم»).</span></label>
-    <button onclick="saveSet()" style="margin-top:10px;width:100%">حفظ الإعدادات</button>
-    <p class="mu">المفاتيح تُحفظ في متصفحك فقط ولا تُرسل إلا إلى Google. تُرسل صورة الترويسة المقصوصة فقط، دون بقية الورقة. احصل على مفتاح مجاني من Google AI Studio.</p>
-    <button class="s" onclick="testKeys()" style="width:100%">اختبار المفاتيح</button>
-  </div>
-  <div class="card">
-    <h3>✍️ خط اليد</h3>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--tx);margin-top:10px"><input type="checkbox" id="fmask" style="width:auto;margin-top:5px"><span>إلزام تعتيم الأسماء في «صوّر ورقة التنقيط» (إخفاء زر «إرسال بدون تعتيم»).</span></label>
+    <h3 style="margin-top:16px">✍️ خط اليد</h3>
     <label>ملاحظات عن خطك (تُضاف إلى طلبات قراءة النقاط)</label>
     <textarea id="hint" style="direction:rtl;font-family:inherit;font-size:14px;min-height:110px"></textarea>
     <div class="row" style="margin-top:6px"><button class="s" onclick="hintReset()">استعادة النص الافتراضي</button></div>
@@ -156,27 +190,21 @@ img.pv{width:100%;border-radius:10px;border:1px solid var(--bd)}
     <img id="calimg" style="display:none;max-width:100%;max-height:130px;margin-top:8px;border-radius:8px;border:1px solid var(--bd)">
     <label style="display:flex;gap:8px;align-items:center;color:var(--tx)"><input type="checkbox" id="calon" style="width:auto"><span id="calst">لا توجد معايرة محفوظة.</span></label>
     <button class="d" id="caldel" onclick="calibDel()" style="margin-top:6px" hidden>حذف المعايرة</button>
-  </div>
+  </details>
   <div class="card">
     <h3>نسخة احتياطية</h3>
     <div class="row"><button class="s" onclick="backup()">⬇️ تصدير نسخة</button><button class="s" onclick="bkf.click()">⬆️ استعادة نسخة</button></div>
     <input type="file" id="bkf" accept=".json,application/json" hidden>
-    <p class="mu">تتضمن الملف والنقاط والإعدادات، دون مفاتيح Gemini. وللتطبيق أيضاً نسخة داخلية تلقائية في المتصفح.</p>
+    <p class="mu" style="margin-bottom:0">تتضمن الملف والنقاط والإعدادات، دون مفاتيح Gemini. وللتطبيق أيضاً نسخة داخلية تلقائية في المتصفح.</p>
   </div>
 </section>
 
 </main>
-<nav>
-  <button data-v="file" class="on">📂<br>الملف</button>
-  <button data-v="scan">📸<br>مسح</button>
-  <button data-v="bulk">📃<br>قائمة مصوّرة</button>
-  <button data-v="list">📝<br>القائمة</button>
-</nav>
 <div id="toast"></div>
 
 <script src="xlsx.full.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';document.head.appendChild(s)"></script>
 <script>
-const VER='1.14.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
+const VER='2.0.0',DEF='gemini-3.5-flash-lite',$=s=>document.querySelector(s),LS='naqati_v1';
 let S={sheets:[],si:0,col:4,keys:[],model:DEF,fn:'',cur:null,hist:[]},kp=0,stream=null,V=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600)}
@@ -234,7 +262,7 @@ $('#f').onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
 
 /* ---------- Render ---------- */
 function render(){
-  $('#fn').textContent=S.fn?('📄 '+S.fn):'لم يُرفع ملف بعد.';
+  $('#fn').textContent=S.fn?('📄 '+S.fn):'ملف المنصة بصيغة xls أو xlsx.';
   $('#sh').innerHTML=S.sheets.map((s,i)=>`<option value="${i}" ${i==S.si?'selected':''}>${esc(lab(s))} (${meta(s).rows.length})</option>`).join('');
   if(S.sheets.length){const m=meta(cur());
     $('#col').innerHTML=m.cols.map(c=>`<option value="${c.i}" ${c.i==S.col?'selected':''}>${esc(c.label)}</option>`).join('');}
@@ -251,12 +279,15 @@ function cfgChange(){const c=cfgOf(cur());c.hdr=Math.max(0,(+$('#c-h').value||1)
   if(!meta(cur()).cols.some(k=>k.i==S.col))S.col=defCol(cur());S.cur=null;save();render()}
 ['#c-h','#c-s','#c-n1','#c-n2'].forEach(s=>$(s).onchange=cfgChange);
 function bulkHead(){bulkCols();const e=$('#bh');if(!e)return;if(!S.sheets.length){e.textContent='ارفع ملفاً أولاً.';return}const c=meta(cur()).cols.find(k=>k.i==S.col);e.textContent='الهدف: '+lab(cur())+' — '+(c?c.label:'')}
-function renderProg(){bulkHead();ordUI();
+function renderProg(){bulkHead();ordUI();homeUI();
   if(!S.sheets.length){$('#prog').textContent='ارفع ملفاً أولاً من تبويب «الملف».';$('#pb').style.width=0;return}
   const m=meta(cur()),a=cur().aoa,n=m.rows.filter(r=>filled(a,r)).length;
   $('#prog').textContent=`${lab(cur())} — ${n}/${m.rows.length} تلميذ`;
   $('#pb').style.width=(m.rows.length?n/m.rows.length*100:0)+'%';
 }
+let BALL=false,LALL=false,PALL=false;
+const chipCols=(m,sel,all)=>all?m.cols:m.cols.filter(c=>isGradeCol(String(c.label))||sel.includes(c.i));
+const moreChip=(k,on)=>`<span class="chip" data-${k}="1" style="border-style:dashed">${on?'إخفاء الأعمدة الأخرى':'⋯ كل الأعمدة'}</span>`;
 function listCols(){
   const m=meta(cur()),ok=new Set(m.cols.map(c=>c.i));
   const l=S.lcSet?(S.lc||[]).filter(i=>ok.has(i)):m.cols.filter(c=>isGradeCol(String(c.label))).map(c=>c.i);
@@ -265,7 +296,7 @@ function renderList(){
   if(!S.sheets.length){$('#ls').innerHTML='';$('#lh').textContent='';$('#lcols').innerHTML='';return}
   const m=meta(cur()),a=cur().aoa,lc=listCols(),sh=l=>String(l).replace(/\s*\/\s*20/,''),lb=c=>sh((m.cols.find(k=>k.i===c)||{}).label||'');
   $('#lh').textContent=`${lab(cur())} — ${m.rows.length} تلميذ. اضغط الأعمدة لإظهارها أو إخفائها، ويمكنك تعديل أي نقطة يدوياً.`;
-  $('#lcols').innerHTML=m.cols.map(c=>`<span class="chip ${lc.includes(c.i)?'on':''}" data-lc="${c.i}">${esc(sh(c.label))}</span>`).join('');
+  $('#lcols').innerHTML=chipCols(m,lc,LALL).map(c=>`<span class="chip ${lc.includes(c.i)?'on':''}" data-lc="${c.i}">${esc(sh(c.label))}</span>`).join('')+moreChip('lall',LALL);
   $('#ls').innerHTML=m.rows.map((r,i)=>`<div class="st ${S.cur===r?'cur':''}"><span>${i+1}. ${esc(nm(a,r))}</span>${lc.map(c=>`<div class="bc"><small>${esc(lb(c))}</small><input type="text" inputmode="decimal" class="${a[r][c]===''||a[r][c]==null?'e':''}" value="${esc(a[r][c])}" data-r="${r}" data-c="${c}"></div>`).join('')}</div>`).join('');
 }
 $('#ls').addEventListener('change',e=>{
@@ -274,6 +305,7 @@ $('#ls').addEventListener('change',e=>{
   if(i.value.trim()!==''&&v==null){toast('نقطة غير صالحة');i.value=a[r][c]??'';return}
   setCell(r,v==null?'':v,undefined,c);renderProg();i.classList.toggle('e',v==null)});
 $('#lcols').addEventListener('click',e=>{
+  if(e.target.closest('[data-lall]')){LALL=!LALL;return renderList()}
   const t=e.target.closest('[data-lc]');if(!t)return;
   const i=+t.dataset.lc,l=listCols().slice(),k=l.indexOf(i);
   if(k>=0){if(l.length>1)l.splice(k,1)}else{l.push(i);l.sort((x,y)=>x-y)}
@@ -526,9 +558,9 @@ function bulkCols(){
   if(!S.sheets.length){e.innerHTML='';return}
   const m=meta(cur()),ok=new Set(m.cols.map(c=>c.i));
   S.bc=S.bcSet?(S.bc||[]).filter(i=>ok.has(i)):[S.col];if(!S.bc.length)S.bc=[S.col];
-  e.innerHTML=m.cols.map(c=>`<span class="chip ${S.bc.includes(c.i)?'on':''}" data-bc="${c.i}">${esc(c.label)}</span>`).join('');
+  e.innerHTML=chipCols(m,S.bc,BALL).map(c=>`<span class="chip ${S.bc.includes(c.i)?'on':''}" data-bc="${c.i}">${esc(c.label)}</span>`).join('')+moreChip('ball',BALL);
 }
-$('#bcols').addEventListener('click',e=>{const t=e.target.closest('[data-bc]');if(!t)return;
+$('#bcols').addEventListener('click',e=>{if(e.target.closest('[data-ball]')){BALL=!BALL;return bulkCols()}const t=e.target.closest('[data-bc]');if(!t)return;
   const i=+t.dataset.bc;S.bc=S.bc||[];const k=S.bc.indexOf(i);
   if(k>=0){if(S.bc.length>1)S.bc.splice(k,1)}else S.bc.push(i);
   S.bcSet=true;save();bulkCols()});
@@ -681,11 +713,11 @@ function pdfUI(){
   pdfInit();const P=S.pdf,m=meta(cur()),lbl=i=>String((m.cols.find(c=>c.i===i)||{}).label||'').replace(/\s*\/\s*20/,'');
   e.innerHTML=`<label>الأقسام (اضغط للتحديد)</label><div>${secList().map(i=>`<span class="chip ${P.sec.includes(i)?'on':''}" data-ps="${i}">${esc(lab(S.sheets[i]))} (${meta(S.sheets[i]).rows.length})</span>`).join('')}</div>
   <div class="row" style="margin-top:4px"><button class="s" onclick="pdfAll(1)">تحديد الكل</button><button class="s" onclick="pdfAll(0)">إلغاء الكل</button></div>
-  <label>أعمدة النقاط — اضغطها بترتيبها على الورقة من اليمين إلى اليسار</label><div>${m.cols.map(c=>{const k=P.cols.indexOf(c.i);return `<span class="chip ${k>=0?'on':''}" data-pc="${c.i}">${k>=0?(k+1)+' · ':''}${esc(String(c.label).replace(/\s*\/\s*20/,''))}</span>`}).join('')}</div>
+  <label>أعمدة النقاط — اضغطها بترتيبها على الورقة من اليمين إلى اليسار</label><div>${chipCols(m,P.cols,PALL).map(c=>{const k=P.cols.indexOf(c.i);return `<span class="chip ${k>=0?'on':''}" data-pc="${c.i}">${k>=0?(k+1)+' · ':''}${esc(String(c.label).replace(/\s*\/\s*20/,''))}</span>`}).join('')+moreChip('pall',PALL)}</div>
   <div class="row" style="margin-top:12px"><button onclick="makePDF(false)">📄 أوراق فارغة</button><button onclick="makePDF(true)">🖊️ أوراق ممتلئة بالنقاط</button></div>
   <p class="mu">«الممتلئة» تكتب النقاط المسجلة في الجدول بخط أزرق يشبه خط اليد، لطباعة نسخة جاهزة من الدفتر.</p><p class="mu" id="pst"></p>`;
 }
-$('#pdfbox').addEventListener('click',e=>{const t=e.target.closest('[data-ps],[data-pc]');if(!t)return;
+$('#pdfbox').addEventListener('click',e=>{if(e.target.closest('[data-pall]')){PALL=!PALL;return pdfUI()}const t=e.target.closest('[data-ps],[data-pc]');if(!t)return;
   const P=S.pdf,d=t.dataset;
   if(d.ps!=null){const i=+d.ps,k=P.sec.indexOf(i);k>=0?P.sec.splice(k,1):P.sec.push(i);P.secSet=true}
   else if(d.pc!=null){const i=+d.pc,k=P.cols.indexOf(i);if(k>=0){if(P.cols.length>1)P.cols.splice(k,1)}else P.cols.push(i)}
@@ -836,11 +868,25 @@ $('#sn').onchange=e=>{
   save();showCons()};
 
 /* ---------- Nav & init ---------- */
-document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v===b.dataset.v));
-  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+b.dataset.v));
-  b.dataset.v==='scan'?camOn():camOff();
-});
+function go(v,pop){
+  if(['scan','bulk','list','print'].includes(v)&&!S.sheets.length){toast('ارفع ملف النقاط أولاً (الخطوة 1)');return}
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+  $('#bar2').hidden=v==='home';$('#gear').classList.toggle('on',v==='set');
+  v==='scan'?camOn():camOff();
+  if(!pop){try{history.pushState({v},'')}catch(e){}}
+  window.scrollTo(0,0);homeUI()}
+window.addEventListener('popstate',e=>go((e.state&&e.state.v)||'home',true));
+function homeUI(){
+  const has=!!S.sheets.length;
+  $('#s1').classList.toggle('done',has);$('#s1 .num').textContent=has?'✓':'1';
+  $('#s2').hidden=!has;$('#s4').hidden=!has;
+  document.querySelectorAll('.cardbtn').forEach(b=>b.classList.toggle('off',!has));
+  $('#keybn').hidden=!has||S.keys.length>0;
+  if(!has){$('#ctx').textContent='';return}
+  const m=meta(cur()),a=cur().aoa,n=m.rows.filter(r=>filled(a,r)).length,lb=String((m.cols.find(c=>c.i==S.col)||{}).label||'').replace(/\s*\/\s*20/,'');
+  $('#ctx').textContent=lab(cur())+' · '+lb+' ✎';
+  $('#hprog').textContent=n+' من '+m.rows.length+' تلميذ لديهم نقطة في «'+lb+'»';
+  $('#hpb').style.width=(m.rows.length?n/m.rows.length*100:0)+'%'}
 $('#vb').textContent='v'+VER;$('#hint').value=S.hint??DH;calUI();showCons();idb.get().then(j=>{try{const o=j&&JSON.parse(j);if(o&&o.sheets&&o.sheets.length&&!S.sheets.length){const k=S.keys;Object.assign(S,o);if(!(S.keys||[]).length)S.keys=k;afterLoad();toast('تم استرجاع بياناتك من النسخة الداخلية')}}catch(e){}});$('#keys').value=S.keys.join('\n');fillModels();$('#sn').checked=!!S.sn;initFrame();setStep('n');render();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
